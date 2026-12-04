@@ -43,6 +43,8 @@ TP-Topicos2/
 
 > **Nota:** Todos los puertos del host son parametrizables a través de variables de entorno (ver `.env.example`).
 
+Ver también el [Diagrama de Arquitectura (Etapa I)](docs/arquitectura-etapa-1.md).
+
 ---
 
 ## Entorno Local con Docker
@@ -158,6 +160,7 @@ El repositorio cuenta con configuraciones y sincronización automática de skill
 
 ## Documentación Técnica
 
+- [Diagrama de Arquitectura (Etapa I)](docs/arquitectura-etapa-1.md)
 - [Consigna del trabajo práctico](docs/assignment/Trabajo-final-de-Tpicos-II---2026.pdf)
 - [Guía de Contribución](CONTRIBUTE.md)
 - [Cómo trabajar con OpenSpec](docs/openspec.md)

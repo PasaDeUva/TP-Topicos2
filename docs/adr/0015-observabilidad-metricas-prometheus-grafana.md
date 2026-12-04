@@ -1,6 +1,6 @@
 # ADR-0015: Observabilidad de métricas HTTP con Prometheus y Grafana
 
-- Estado: Propuesto
+- Estado: Aceptado
 - Fecha: 2026-12-04
 
 ## Contexto
