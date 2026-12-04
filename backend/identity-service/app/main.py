@@ -8,6 +8,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
+from prometheus_fastapi_instrumentator import Instrumentator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -29,6 +30,7 @@ from app.web_cors import WebCORSMiddleware
 app = FastAPI(title="Identity Service", responses={500: {"model": ErrorOut, "description": "Internal server error"}})
 app.middleware("http")(request_log)
 app.add_middleware(WebCORSMiddleware)
+Instrumentator().instrument(app).expose(app)
 bearer = HTTPBearer(auto_error=False)
 
 

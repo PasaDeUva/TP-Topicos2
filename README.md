@@ -85,6 +85,17 @@ docker compose up -d --build
 - **Events API (Swagger UI):** <http://localhost:8001/docs>
 - **Compras API (Swagger UI):** <http://localhost:8003/docs>
 
+### Observabilidad y Métricas (Prometheus + Grafana)
+
+Al levantar el entorno con Docker Compose se habilitan automáticamente la recolección y visualización de métricas HTTP:
+
+- **Grafana (tableros):** <http://localhost:3000> (usuario y contraseña por defecto: `admin` / `admin`). Incluye el datasource de Prometheus y el tablero preconfigurado **Ticket+ - Métricas HTTP Microservicios** (RPS, errores `4xx`/`5xx` y latencias `p50`/`p95`/`p99`).
+- **Prometheus (targets y consultas):** <http://localhost:9090/targets> para verificar que `identity-service`, `events-service` y `compras-service` figuren en estado `UP`.
+- **Endpoints `/metrics` crudos:**
+  - Identity Service: <http://localhost:8002/metrics>
+  - Events Service: <http://localhost:8001/metrics>
+  - Compras Service: <http://localhost:8003/metrics>
+
 ### Iniciar servicios individuales
 
 Para levantar un microservicio específico junto con su base de datos dependiente:

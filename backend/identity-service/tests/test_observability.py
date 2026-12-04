@@ -61,3 +61,17 @@ def test_unhandled_error_has_log_and_correlation_without_exception_details(capsy
     assert record["status_code"] == 500
     assert record["correlation_id"] == "failure-123"
     assert "exception-secret" not in output
+
+
+def test_metrics_endpoint_exposes_prometheus_metrics(capsys):
+    with TestClient(app) as client:
+        health_response = client.get("/health", headers={"X-Correlation-Id": "metrics-check-1"})
+        metrics_response = client.get("/metrics")
+    assert health_response.status_code == 200
+    assert health_response.headers["X-Correlation-Id"] == "metrics-check-1"
+    assert metrics_response.status_code == 200
+    assert "http_requests_total" in metrics_response.text
+    assert "http_request_duration_seconds" in metrics_response.text
+    first_record = json.loads(capsys.readouterr().out.strip().splitlines()[0])
+    assert first_record["path"] == "/health"
+    assert first_record["correlation_id"] == "metrics-check-1"

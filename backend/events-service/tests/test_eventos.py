@@ -1,3 +1,4 @@
+import json
 import uuid
 
 from httpx import AsyncClient
@@ -485,5 +486,22 @@ async def test_crear_evento_failsWhenAsientosDuplicadosEnSector(client: AsyncCli
     response = await client.post("/eventos", json=payload)
     assert response.status_code == 400
     assert response.json()["detail"] == "invalid body"
+
+
+async def test_metrics_endpoint_exposes_prometheus_metrics(client: AsyncClient, capsys):
+    correlation_id = str(uuid.uuid4())
+    eventos_response = await client.get(
+        "/eventos", headers={"X-Correlation-Id": correlation_id}
+    )
+    metrics_response = await client.get("/metrics")
+
+    assert eventos_response.status_code == 200
+    assert eventos_response.headers.get("x-correlation-id") == correlation_id
+    assert metrics_response.status_code == 200
+    assert "http_requests_total" in metrics_response.text
+    assert "http_request_duration_seconds" in metrics_response.text
+    first_record = json.loads(capsys.readouterr().out.strip().splitlines()[0])
+    assert first_record["path"] == "/eventos"
+    assert first_record["correlation_id"] == correlation_id
 
 
