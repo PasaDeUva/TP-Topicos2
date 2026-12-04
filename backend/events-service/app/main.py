@@ -11,7 +11,9 @@ from app.routers import router
 
 app = FastAPI(title="events-service")
 app.include_router(router)
-Instrumentator(excluded_handlers=[r"^/health$", r"^/metrics$"]).instrument(app).expose(app)
+Instrumentator(excluded_handlers=[r"^/health$", r"^/metrics$"]).instrument(
+    app
+).expose(app)
 
 
 @app.middleware("http")
