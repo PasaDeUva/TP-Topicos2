@@ -30,7 +30,7 @@ from app.web_cors import WebCORSMiddleware
 app = FastAPI(title="Identity Service", responses={500: {"model": ErrorOut, "description": "Internal server error"}})
 app.middleware("http")(request_log)
 app.add_middleware(WebCORSMiddleware)
-Instrumentator().instrument(app).expose(app)
+Instrumentator(excluded_handlers=[r"^/health$", r"^/metrics$"]).instrument(app).expose(app)
 bearer = HTTPBearer(auto_error=False)
 
 

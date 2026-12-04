@@ -35,6 +35,7 @@ async def test_metrics_endpoint_exposes_prometheus_metrics(client, capsys):
         params={"cliente_id": str(TEST_CUSTOMER_ID)},
         headers={"X-Correlation-Id": correlation},
     )
+    await client.get("/metrics")
     metrics_response = await client.get("/metrics")
 
     assert compras_response.status_code == 200
@@ -42,6 +43,8 @@ async def test_metrics_endpoint_exposes_prometheus_metrics(client, capsys):
     assert metrics_response.status_code == 200
     assert "http_requests_total" in metrics_response.text
     assert "http_request_duration_seconds" in metrics_response.text
+    assert 'handler="/metrics"' not in metrics_response.text
+    assert 'handler="/compras"' in metrics_response.text
     first_record = json.loads(capsys.readouterr().out.strip().splitlines()[0])
     assert first_record["path"] == "/compras"
     assert first_record["correlation_id"] == correlation

@@ -64,14 +64,22 @@ def test_unhandled_error_has_log_and_correlation_without_exception_details(capsy
 
 
 def test_metrics_endpoint_exposes_prometheus_metrics(capsys):
-    with TestClient(app) as client:
-        health_response = client.get("/health", headers={"X-Correlation-Id": "metrics-check-1"})
-        metrics_response = client.get("/metrics")
-    assert health_response.status_code == 200
-    assert health_response.headers["X-Correlation-Id"] == "metrics-check-1"
+    app.dependency_overrides[get_session] = lambda: None
+    try:
+        with TestClient(app) as client:
+            business_response = client.post("/auth/login", json={}, headers={"X-Correlation-Id": "metrics-check-1"})
+            client.get("/health")
+            client.get("/metrics")
+            metrics_response = client.get("/metrics")
+    finally:
+        app.dependency_overrides.pop(get_session, None)
+    assert business_response.status_code == 400
+    assert business_response.headers["X-Correlation-Id"] == "metrics-check-1"
     assert metrics_response.status_code == 200
-    assert "http_requests_total" in metrics_response.text
-    assert "http_request_duration_seconds" in metrics_response.text
+    assert 'handler="/auth/login"' in metrics_response.text
+    assert 'handler="/health"' not in metrics_response.text
+    assert 'handler="/metrics"' not in metrics_response.text
+    assert 'http_request_duration_highr_seconds_bucket{le="0.025"}' in metrics_response.text
     first_record = json.loads(capsys.readouterr().out.strip().splitlines()[0])
-    assert first_record["path"] == "/health"
+    assert first_record["path"] == "/auth/login"
     assert first_record["correlation_id"] == "metrics-check-1"

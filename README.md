@@ -91,12 +91,22 @@ docker compose up -d --build
 
 Al levantar el entorno con Docker Compose se habilitan automáticamente la recolección y visualización de métricas HTTP:
 
-- **Grafana (tableros):** <http://localhost:3000> (usuario y contraseña por defecto: `admin` / `admin`). Incluye el datasource de Prometheus y el tablero preconfigurado **Ticket+ - Métricas HTTP Microservicios** (RPS, errores `4xx`/`5xx` y latencias `p50`/`p95`/`p99`).
+- **Grafana (tableros):** <http://localhost:3000>, disponible solo desde la máquina local. Antes de iniciar el entorno, configurá `GRAFANA_ADMIN_PASSWORD` en tu entorno o en `.env` con una contraseña distinta de `admin`; el usuario predeterminado es `admin`. Incluye el datasource de Prometheus y el tablero preconfigurado **Ticket+ - Métricas HTTP Microservicios** (RPS, errores `4xx`/`5xx` y latencias `p50`/`p95`/`p99`).
 - **Prometheus (targets y consultas):** <http://localhost:9090/targets> para verificar que `identity-service`, `events-service` y `compras-service` figuren en estado `UP`.
 - **Endpoints `/metrics` crudos:**
   - Identity Service: <http://localhost:8002/metrics>
   - Events Service: <http://localhost:8001/metrics>
   - Compras Service: <http://localhost:8003/metrics>
+
+Grafana aplica la contraseña configurada solo al crear el usuario administrador por primera vez. Si ya existe el volumen `grafana-data`, cambiar la variable no modifica la contraseña existente; usá el procedimiento de recuperación de Grafana para actualizarla. Las solicitudes a `/health` y `/metrics` no se incluyen en las métricas HTTP del tablero.
+
+Para verificar automáticamente la integración de observabilidad, con Docker en ejecución:
+
+```bash
+python observability/verify_compose.py
+```
+
+La verificación usa una copia temporal, puertos y volúmenes aislados y credenciales de prueba. Comprueba el rechazo de contraseñas inválidas, la exposición local de Grafana, el tablero aprovisionado y las métricas recolectadas a través del datasource. Al terminar elimina los recursos temporales de su proyecto Compose.
 
 ### Iniciar servicios individuales
 

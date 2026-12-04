@@ -98,7 +98,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.50, sum by (le, job) (rate(http_request_duration_seconds_bucket[1m]))) * 1000",
+          "expr": "histogram_quantile(0.50, sum by (le, job) (rate(http_request_duration_highr_seconds_bucket[1m]))) * 1000",
           "legendFormat": "p50 {{job}}",
           "refId": "A"
         },
@@ -107,7 +107,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.95, sum by (le, job) (rate(http_request_duration_seconds_bucket[1m]))) * 1000",
+          "expr": "histogram_quantile(0.95, sum by (le, job) (rate(http_request_duration_highr_seconds_bucket[1m]))) * 1000",
           "legendFormat": "p95 {{job}}",
           "refId": "B"
         },
@@ -116,7 +116,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.99, sum by (le, job) (rate(http_request_duration_seconds_bucket[1m]))) * 1000",
+          "expr": "histogram_quantile(0.99, sum by (le, job) (rate(http_request_duration_highr_seconds_bucket[1m]))) * 1000",
           "legendFormat": "p99 {{job}}",
           "refId": "C"
         }
