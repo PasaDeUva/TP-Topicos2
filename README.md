@@ -43,6 +43,8 @@ TP-Topicos2/
 
 > **Nota:** Todos los puertos del host son parametrizables a través de variables de entorno (ver `.env.example`).
 
+Ver también el [Diagrama de Arquitectura (Etapa I)](docs/arquitectura-etapa-1.md).
+
 ---
 
 ## Entorno Local con Docker
@@ -84,6 +86,27 @@ docker compose up -d --build
 - **Identity API (Swagger UI):** <http://localhost:8002/docs>
 - **Events API (Swagger UI):** <http://localhost:8001/docs>
 - **Compras API (Swagger UI):** <http://localhost:8003/docs>
+
+### Observabilidad y Métricas (Prometheus + Grafana)
+
+Al levantar el entorno con Docker Compose se habilitan automáticamente la recolección y visualización de métricas HTTP:
+
+- **Grafana (tableros):** <http://localhost:3000>, disponible solo desde la máquina local. Antes de iniciar el entorno, configurá `GRAFANA_ADMIN_PASSWORD` en tu entorno o en `.env` con una contraseña distinta de `admin`; el usuario predeterminado es `admin`. Incluye el datasource de Prometheus y el tablero preconfigurado **Ticket+ - Métricas HTTP Microservicios** (RPS, errores `4xx`/`5xx` y latencias `p50`/`p95`/`p99`).
+- **Prometheus (targets y consultas):** <http://localhost:9090/targets> para verificar que `identity-service`, `events-service` y `compras-service` figuren en estado `UP`.
+- **Endpoints `/metrics` crudos:**
+  - Identity Service: <http://localhost:8002/metrics>
+  - Events Service: <http://localhost:8001/metrics>
+  - Compras Service: <http://localhost:8003/metrics>
+
+Grafana aplica la contraseña configurada solo al crear el usuario administrador por primera vez. Si ya existe el volumen `grafana-data`, cambiar la variable no modifica la contraseña existente; usá el procedimiento de recuperación de Grafana para actualizarla. Las solicitudes a `/health` y `/metrics` no se incluyen en las métricas HTTP del tablero.
+
+Para verificar automáticamente la integración de observabilidad, con Docker en ejecución:
+
+```bash
+python observability/verify_compose.py
+```
+
+La verificación usa una copia temporal, puertos y volúmenes aislados y credenciales de prueba. Comprueba el rechazo de contraseñas inválidas, la exposición local de Grafana, el tablero aprovisionado y las métricas recolectadas a través del datasource. Al terminar elimina los recursos temporales de su proyecto Compose.
 
 ### Iniciar servicios individuales
 
@@ -147,6 +170,7 @@ El repositorio cuenta con configuraciones y sincronización automática de skill
 
 ## Documentación Técnica
 
+- [Diagrama de Arquitectura (Etapa I)](docs/arquitectura-etapa-1.md)
 - [Consigna del trabajo práctico](docs/assignment/Trabajo-final-de-Tpicos-II---2026.pdf)
 - [Guía de Contribución](CONTRIBUTE.md)
 - [Cómo trabajar con OpenSpec](docs/openspec.md)
