@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ticket+ — Prototipo de pantallas</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="prototype.js" defer></script>
+</head>
+<body>
+  <div class="demo-banner">Prototipo navegable · Datos de ejemplo · Las acciones son simuladas</div>
+  <header class="header">
+    <a class="brand" href="#catalogo" aria-label="Ticket+, ir a eventos"><span class="brand-mark">T</span> Ticket+</a>
+    <nav aria-label="Navegación principal">
+      <a href="#catalogo">Eventos</a><a href="#entradas">Mis entradas</a><a href="#organizador">Organizador</a><a href="#admin">Administración</a>
+    </nav>
+    <a class="account" href="#acceso">Ingresar <span aria-hidden="true">↗</span></a>
+  </header>
+
+  <main>
+    <section class="screen" id="catalogo">
+      <div class="hero">
+        <div class="hero-copy"><p class="eyebrow">Eventos y entradas</p><h1>Encontrá tu<br>próximo evento.</h1><p>Explorá los eventos disponibles y elegí la entrada para tu próxima salida.</p><a class="button light" href="#proximos">Explorar eventos <span>↓</span></a></div>
+        <div class="hero-art" aria-hidden="true"><div class="hero-preview"><span class="preview-icon">T</span><small>PRÓXIMO EVENTO</small><strong>La ciudad suena</strong><p>Sábado 12 de junio · 20:00</p><div class="preview-divider"></div><span>Centro Cultural del Puerto</span><b>Entradas disponibles</b></div></div>
+      </div>
+      <div class="content" id="proximos"><div class="section-heading"><div><p class="eyebrow">Salí de la rutina</p><h2>Próximos eventos</h2></div><span class="muted">Una selección para descubrir</span></div>
+        <div class="event-grid">
+          <a class="event-card" href="#detalle"><div class="event-art art-orange"><span>EN<br>VIVO</span><div class="art-disc"></div><small>Una noche para escuchar de cerca</small></div><div class="card-meta">SÁB 12 JUN · 20:00</div><h3>La ciudad suena</h3><p>Centro Cultural del Puerto</p><strong>Desde $ 12.000</strong></a>
+          <a class="event-card" href="#detalle"><div class="event-art art-blue"><span>ESCENA<br>ABIERTA</span><div class="art-window"></div><small>Historias para compartir</small></div><div class="card-meta">VIE 18 JUN · 21:00</div><h3>Escena abierta</h3><p>Teatro del Encuentro</p><strong>Desde $ 12.000</strong></a>
+          <a class="event-card" href="#detalle"><div class="event-art art-yellow"><span>FERIA<br>DE IDEAS</span><div class="art-star">✳</div><small>Un día para crear</small></div><div class="card-meta">DOM 27 JUN · 11:00</div><h3>Feria de ideas</h3><p>Espacio La Estación</p><strong>Desde $ 12.000</strong></a>
+        </div><p class="note">En este recorrido de ejemplo, todas las tarjetas abren el mismo detalle.</p>
+      </div>
+    </section>
+
+    <section class="screen content narrow" id="detalle">
+      <a class="back" href="#catalogo">← Volver a eventos</a><div class="detail-hero"><div><p class="eyebrow">Música en vivo</p><h1>La ciudad<br>suena</h1><p class="lead">Una noche para escuchar de cerca, compartir canciones y encontrarnos en la ciudad.</p><div class="event-facts"><div><span>Fecha y hora</span><strong>Sábado 12 de junio · 20:00</strong></div><div><span>Lugar</span><strong>Centro Cultural del Puerto</strong></div><div><span>Organiza</span><strong>Colectivo El Puerto</strong></div></div></div><div class="detail-poster"><span>LA<br>CIUDAD<br>SUENA</span><div class="poster-disc"></div><small>MÚSICA PARA ENCONTRARNOS</small></div></div>
+      <div class="section-heading"><div><p class="eyebrow">Elegí cómo vivirlo</p><h2>Entradas</h2></div><span class="muted">Una entrada por compra</span></div>
+      <div class="choice-list"><label class="choice"><input type="radio" name="ticket" value="general" checked><span><strong>General</strong><small>Sin asiento asignado</small></span><b>$ 12.000</b></label><label class="choice"><input type="radio" name="ticket" value="numerada"><span><strong>Platea</strong><small>Entrada numerada · elegí tu asiento</small></span><b>$ 18.000</b></label></div>
+      <div id="seat-picker" class="seat-picker" hidden><h3>Elegí un asiento</h3><p class="muted">Sector Platea · Escenario al frente</p><div class="stage">Escenario</div><div class="seats" role="group" aria-label="Asientos de la fila A"><button type="button" data-seat="A1">A1</button><button type="button" data-seat="A2">A2</button><button type="button" disabled aria-label="A3 no disponible">A3</button><button type="button" data-seat="A4">A4</button><button type="button" data-seat="A5">A5</button></div><p class="note">Los asientos grises no están disponibles.</p></div>
+      <p id="selection-error" class="error" role="alert" tabindex="-1" hidden>Elegí un asiento para continuar.</p><div class="action-row"><a class="button" id="continue-purchase" href="#compra">Continuar con la compra <span>↗</span></a></div>
+    </section>
+
+    <section class="screen content form-layout" id="compra"><div><a class="back" href="#detalle">← Volver al evento</a><p class="eyebrow">Ya falta poco</p><h1>Revisá tu<br>entrada</h1><p class="lead">Confirmá la selección para completar este recorrido de ejemplo.</p><p class="note">Este prototipo no procesa pagos ni realiza compras reales.</p></div><div class="panel"><p class="eyebrow">Resumen de compra</p><h2>La ciudad suena</h2><p class="muted">Sábado 12 de junio · 20:00<br>Centro Cultural del Puerto</p><hr><div class="summary-line"><span id="summary-ticket">General · 1 entrada</span><strong id="summary-price">$ 12.000</strong></div><div class="summary-line total"><span>Total</span><strong id="summary-total">$ 12.000</strong></div><a class="button full" href="#confirmacion">Confirmar compra <span>↗</span></a></div></section>
+
+    <section class="screen content centered" id="confirmacion"><div class="success-icon">✓</div><p class="eyebrow">Compra simulada</p><h1>¡Nos vemos ahí!</h1><p class="lead">Tu entrada de ejemplo está confirmada. Podés consultarla en Mis entradas.</p><div class="ticket"><div><small>LA CIUDAD SUENA</small><h3>Sábado 12 de junio</h3><p id="confirmed-ticket">General · 1 entrada</p></div><div class="ticket-edge">T</div></div><a class="button" href="#entradas">Ver mis entradas <span>↗</span></a></section>
+
+    <section class="screen content narrow" id="entradas"><p class="eyebrow">Tu próxima salida</p><div class="section-heading"><div><h1>Mis entradas</h1><p class="lead">Tus compras, en un solo lugar.</p></div><a class="text-link" href="#catalogo">Explorar eventos ↗</a></div><div class="purchase-card"><div class="purchase-date"><strong>12</strong><span>JUN</span></div><div><span class="status">Confirmada</span><h3>La ciudad suena</h3><p>20:00 · Centro Cultural del Puerto</p><p id="my-ticket">General · 1 entrada</p></div><a href="#confirmacion" class="text-link">Ver detalle ↗</a></div><p class="note">Se muestra una compra de ejemplo para ilustrar la pantalla.</p></section>
+
+    <section class="screen content form-layout" id="acceso"><div><a class="back" href="#catalogo">← Volver a eventos</a><p class="eyebrow">Acceso y cuenta</p><h1>Tu cuenta<br>empieza acá.</h1><p class="lead">Ingresá para consultar tus entradas o gestionar tus eventos.</p></div><div class="panel"><h2>Iniciar sesión</h2><form data-demo-form="Sesión de ejemplo iniciada. Usá la navegación para explorar los perfiles."><label>Email<input type="email" placeholder="tu@email.com" required></label><label>Contraseña<input type="password" placeholder="Tu contraseña" required></label><button class="button full" type="submit">Ingresar <span>↗</span></button></form><p class="form-footer">¿Todavía no tenés cuenta? <a href="#registro">Crear cuenta</a></p><p class="form-message" role="status"></p></div></section>
+
+    <section class="screen content form-layout" id="registro"><div><a class="back" href="#acceso">← Volver a ingresar</a><p class="eyebrow">Empecemos</p><h1>Creá tu<br>cuenta.</h1><p class="lead">Elegí cómo querés empezar. Si solicitás ser organizador, un administrador debe habilitar tu rol.</p></div><div class="panel"><h2>Crear cuenta</h2><form data-demo-form="Registro simulado. Si solicitaste el rol de organizador, queda pendiente de habilitación."><label>Email<input type="email" placeholder="tu@email.com" required></label><label>Contraseña<input type="password" minlength="8" placeholder="Al menos 8 caracteres" required></label><label>Quiero registrarme como<select><option>Cliente</option><option>Organizador</option></select></label><button class="button full" type="submit">Crear cuenta <span>↗</span></button></form><p class="form-message" role="status"></p></div></section>
+
+    <section class="screen content narrow" id="organizador"><p class="eyebrow">Espacio de organización · Vista de ejemplo</p><div class="section-heading"><div><h1>Mis eventos</h1><p class="lead">Creá y gestioná tus próximos encuentros.</p></div><a class="button" href="#editar">Crear evento <span>＋</span></a></div><div class="notice">Para crear o editar eventos, el rol de organizador debe estar habilitado.</div><div class="table-wrap"><table><thead><tr><th>Evento</th><th>Fecha</th><th>Estado</th><th></th></tr></thead><tbody><tr><td><strong>La ciudad suena</strong><small>Centro Cultural del Puerto</small></td><td>12 jun · 20:00</td><td><span class="status">Activo</span></td><td><a class="text-link" href="#editar">Editar ↗</a></td></tr></tbody></table></div></section>
+
+    <section class="screen content narrow" id="editar"><a class="back" href="#organizador">← Volver a mis eventos</a><p class="eyebrow">Espacio de organización</p><h1>Crear evento</h1><p class="lead">Contanos lo esencial y definí cómo serán las entradas.</p><form class="panel editor" data-demo-form="Evento de ejemplo guardado. No se enviaron datos al servidor."><h2>Información del evento</h2><div class="form-grid"><label>Nombre<input required placeholder="Nombre del evento"></label><label>Lugar<input required placeholder="Nombre del lugar"></label><label>Fecha y hora<input type="datetime-local" required></label><label>Descripción<input placeholder="Contá de qué se trata"></label></div><hr><h2>Modalidad de entrada</h2><div class="form-grid"><label>Nombre<input required value="General"></label><label>Tipo<select id="event-type"><option value="general">General</option><option value="numerada">Numerada</option></select></label><label>Precio<input type="number" min="0" required placeholder="0"></label><label id="capacity-label">Cupo<input type="number" min="0" placeholder="100"></label></div><div id="numbered-info" hidden><p class="notice">Para una modalidad numerada, definí el nombre y precio de cada sector y sus asientos por fila y número.</p><div class="form-grid"><label>Sector<input placeholder="Platea"></label><label>Asientos<input placeholder="Ejemplo: A1, A2, A3"></label></div></div><button class="button" type="submit">Guardar evento <span>↗</span></button><p class="form-message" role="status"></p></form></section>
+
+    <section class="screen content narrow" id="admin"><p class="eyebrow">Administración · Vista de ejemplo</p><h1>Organizadores</h1><p class="lead">Revisá las solicitudes y gestioná quiénes pueden publicar eventos.</p><div class="table-wrap"><table><thead><tr><th>Cuenta</th><th>Estado</th><th>Acción</th></tr></thead><tbody><tr><td><strong>Colectivo El Puerto</strong><small>puerto@ejemplo.com</small></td><td><span class="status">Habilitado</span></td><td><button class="link-button" data-toggle-status>Deshabilitar</button></td></tr><tr><td><strong>Estudio Sur</strong><small>sur@ejemplo.com</small></td><td><span class="status pending">Pendiente</span></td><td><button class="link-button" data-toggle-status>Habilitar</button></td></tr></tbody></table></div><p class="note">Los cambios de estado son simulados y se pierden al recargar.</p></section>
+  </main>
+  <footer><a class="brand" href="#catalogo"><span class="brand-mark">T</span> Ticket+</a><span>Eventos y entradas en un solo lugar.</span><span>Propuesta visual · Etapa I</span></footer>
+</body>
+</html>
