@@ -1,4 +1,4 @@
-# ADR-0015: Cache del catálogo descriptivo con Redis
+# ADR-0017: Cache del catálogo descriptivo con Redis
 
 - Estado: Propuesto
 - Fecha: 2026-11-30
