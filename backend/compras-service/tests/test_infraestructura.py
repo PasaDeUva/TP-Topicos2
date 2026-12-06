@@ -28,6 +28,28 @@ async def test_bitacora_registra_metodo_ruta_estado_y_tiempo(client, capsys):
     assert response.headers["X-Correlation-Id"] == correlation
 
 
+async def test_metrics_endpoint_exposes_prometheus_metrics(client, capsys):
+    correlation = str(uuid.uuid4())
+    compras_response = await client.get(
+        "/compras",
+        params={"cliente_id": str(TEST_CUSTOMER_ID)},
+        headers={"X-Correlation-Id": correlation},
+    )
+    await client.get("/metrics")
+    metrics_response = await client.get("/metrics")
+
+    assert compras_response.status_code == 200
+    assert compras_response.headers["X-Correlation-Id"] == correlation
+    assert metrics_response.status_code == 200
+    assert "http_requests_total" in metrics_response.text
+    assert "http_request_duration_seconds" in metrics_response.text
+    assert 'handler="/metrics"' not in metrics_response.text
+    assert 'handler="/compras"' in metrics_response.text
+    first_record = json.loads(capsys.readouterr().out.strip().splitlines()[0])
+    assert first_record["path"] == "/compras"
+    assert first_record["correlation_id"] == correlation
+
+
 def _cliente_con(handler) -> EventsClient:
     return EventsClient(
         "http://events", timeout=1.0, transport=httpx.MockTransport(handler)

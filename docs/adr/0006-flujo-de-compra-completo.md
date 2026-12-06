@@ -1,22 +1,27 @@
 # ADR-0006: Flujo de compra completo con reserva, pago y confirmación
 
-- Estado: Propuesto
+- Estado: Aceptado
 - Fecha: 2026-11-18
+- Actualizado: 2026-12-02
 
 ## Contexto
 
-La compra de entradas cruza tres servicios: `compras-service`, `events-service` y `payment-service`. El flujo objetivo es:
+La compra de entradas cruza `compras-service` y `events-service`, con integración futura a `payment-service`. El flujo objetivo completo es:
 
 1. El cliente envía `POST /compras` a `compras-service`.
 2. `compras-service` pide a `events-service` reservar entradas.
 3. `events-service` confirma la reserva.
-4. `compras-service` crea el pago en `payment-service`.
-5. `payment-service` informa que el pago fue aprobado.
+4. `compras-service` crea el pago en `payment-service` *(follow-up)*.
+5. `payment-service` informa que el pago fue aprobado *(follow-up)*.
 6. `compras-service` pide a `events-service` confirmar la compra.
 
-Hay dos modalidades. La modalidad general se controla con cupo por modalidad. La modalidad numerada se controla con un mapa de asientos. La etapa actual de `compras-service` solo registra compras de modalidad general, sin cupo ni monto ([ADR-0005](0005-compras-consulta-eventos-e-idempotencia.md)). Este ADR fija el marco del flujo completo para ambas modalidades y deja explícitos los puntos que todavía no están decididos.
+Hay dos modalidades: `general` (controlada por cupo) y `numerado` (controlada por sectores y asientos individuales). Tras la etapa inicial de registro simple ([ADR-0005](0005-compras-consulta-eventos-e-idempotencia.md)), este ADR fija el marco de orquestación del flujo de compra para ambas modalidades, alineado con el modelo de inventario ([ADR-0007](0007-modelo-inventario-asientos-y-tarifas.md)), el control de concurrencia y TTL ([ADR-0008](0008-control-de-concurrencia-y-ttl-reservas.md)) y la identidad autenticada ([ADR-0013](0013-identidad-en-eventos-y-compras.md)).
+
+En la etapa actual (sin `payment-service`), `compras-service` valida la sesión del cliente contra `identity-service` y orquesta directamente `reservar -> confirmar` (o `liberar` ante fallo) sobre `events-service` para **1 entrada o asiento por compra**. La integración con `payment-service` y la compra por cantidad quedan explícitamente como *follow-ups* fuera del alcance actual.
 
 ## Flujos de compra
+
+> **Nota de alcance:** Los diagramas siguientes muestran el flujo objetivo completo incluyendo `payment-service`. Mientras `payment-service` permanezca como *follow-up*, `compras-service` omite los pasos de pago (pasos 4-5 del flujo principal y ramas D/E) y pasa directamente de la reserva a la confirmación en `events-service`, ejecutando la compensación (`Liberar reserva`) si la confirmación falla.
 
 ### Flujo principal
 
@@ -206,57 +211,51 @@ sequenceDiagram
 
 ## Decisión
 
-1. **Orquestación desde `compras-service`:** `compras-service` coordina el flujo. `events-service` y `payment-service` no llaman a `compras-service`. `compras-service` es el único servicio que conoce el estado global de la compra.
-2. **Reserva antes del pago:** `events-service` reserva las entradas antes de cobrar. Así no se cobra por entradas que no se pueden entregar.
-3. **Confirmación después del pago:** `events-service` convierte la reserva en venta solo cuando `compras-service` confirma que el pago fue aprobado.
-4. **Idempotencia en cada paso:** cada llamada entre servicios lleva una clave derivada de la compra (`Idempotency-Key`), de modo que un reintento no reserva, cobra ni confirma dos veces.
-5. **Modalidad como parámetro de la reserva:** la modalidad general reserva sobre el cupo de la modalidad; la modalidad numerada reserva asientos concretos. Cada modalidad tiene sus reglas (ver las secciones de concurrencia y entradas numeradas).
-6. **Compensación:** si el pago falla o se rechaza, `compras-service` libera la reserva en `events-service`. Si la confirmación falla después de un pago aprobado, `compras-service` queda en un estado pendiente de reintento y no se libera la reserva hasta resolverla.
-7. **Unicidad de venta por concurrencia:** `events-service` es el único responsable de que una entrada o asiento no se venda dos veces, aunque varios clientes compitan por el mismo recurso. `compras-service` no decide este mecanismo: solo reintenta con la misma clave.
+1. **Orquestación desde `compras-service`:** `compras-service` coordina el flujo tras autenticar al cliente con `identity-service` ([ADR-0013](0013-identidad-en-eventos-y-compras.md)). `events-service` (y `payment-service` en el *follow-up*) no llaman a `compras-service`. `compras-service` es el único servicio que conoce el estado global de la compra.
+2. **Reserva antes del pago/confirmación:** `events-service` reserva la entrada antes de cobrar (en el flujo completo) o confirmar. Así no se cobra ni se registra una compra por entradas que no se pueden entregar.
+3. **Confirmación posterior:** `events-service` convierte la reserva en venta (`confirmada`) solo cuando `compras-service` solicita la confirmación (tras aprobarse el pago en el flujo completo).
+4. **Idempotencia en cada paso:** `POST /compras` exige `Idempotency-Key` único por `(cliente_id, idempotency_key)` y cada llamada de reserva hacia `events-service` propaga la clave de idempotencia (y `X-Correlation-Id`), de modo que un reintento no reserva, cobra ni confirma dos veces.
+5. **Modalidad como parámetro de la reserva:** la modalidad `general` reserva sobre el cupo de la modalidad; la modalidad `numerado` requiere un `asiento_id` concreto (prohibido en `general`). Actualmente cada compra corresponde a **1 entrada o asiento**.
+6. **Compensación:** si el pago falla o se rechaza (en el *follow-up* de pagos) o si falla la confirmación en `events-service`, `compras-service` libera la reserva en `events-service` (`DELETE .../reservas/{reserva_id}`). Si la confirmación falla después de un pago aprobado (cuando exista `payment-service`), `compras-service` queda pendiente de reintento sin liberar la reserva.
+7. **Unicidad de venta por concurrencia:** `events-service` es el único responsable de que una entrada o asiento no se venda dos veces, aunque varios clientes compitan por el mismo recurso. `compras-service` propaga los conflictos `409 Conflict` sin persistir la compra.
 
 ### Concurrencia
 
-- **Entradas generales (cupo):** la reserva descuenta del cupo con una actualización condicional en una sola sentencia (`UPDATE ... SET disponibles = disponibles - n WHERE disponibles >= n`). Si no afecta filas, responde 409, sin sobreventa.
-- **Entradas numeradas (asiento):** la reserva usa una restricción única por (`evento_id`, `asiento_id`) o un bloqueo optimista con versión. Si otro cliente ya tomó el asiento, responde 409.
-- **Mecanismo elegido:** actualización condicional o restricción única, no `SELECT ... FOR UPDATE`. El bloqueo pesimista queda como alternativa si el volumen lo exige (Etapa III, colas de venta).
+El control de concurrencia, el modelo de datos y el TTL se rigen por lo definido en [ADR-0007](0007-modelo-inventario-asientos-y-tarifas.md) y [ADR-0008](0008-control-de-concurrencia-y-ttl-reservas.md):
+
+- **Entradas generales (cupo):** `events-service` serializa la reserva por fila de modalidad mediante `SELECT id, cupo FROM modalidades WHERE id = :modalidad_id FOR UPDATE` y calcula atómicamente las reservas vigentes (`estado = 'confirmada' OR (estado = 'activa' AND expira_en > NOW())`). Si `ocupadas >= cupo`, responde `409 Conflict` sin sobreventa.
+- **Entradas numeradas (asiento):** `events-service` ejecuta liberación perezosa con orden canónico de locks (`reservas` vencidas y luego `asientos`) y asigna el asiento con actualización condicional atómica (`UPDATE asientos SET estado = 'reservado' WHERE id = :asiento_id AND estado = 'libre'`), respaldada por unicidad `(sector_id, fila, numero)` en `asientos`. Si no afecta filas (y no aplica reconciliación por `Idempotency-Key`), responde `409 Conflict`.
+- **Idempotencia en `POST .../reservas`:** unicidad global por `idempotency_key` en `reservas` con aislamiento por *savepoint* para reconciliar reintentos concurrentes sin doble consumo de inventario ([ADR-0008](0008-control-de-concurrencia-y-ttl-reservas.md)).
 
 ### Entradas numeradas
 
-- Cada asiento tiene un estado: `libre`, `reservado` (con TTL), `vendido` o `liberado`.
-- Una reserva de asiento vence por TTL si no se confirma. Al vencer, el asiento vuelve a `libre`.
-- La compra numerada referencia uno o varios asientos concretos, hasta el límite X por compra.
-- Un conflicto de asiento responde 409, igual que el caso B del flujo.
-- Las reglas de la modalidad numerada son distintas a las de la modalidad general: un asiento es único; la modalidad general tiene cupo.
+- Cada asiento tiene estado `libre`, `reservado` o `vendido` ([ADR-0007](0007-modelo-inventario-asientos-y-tarifas.md)). El estado `liberada` pertenece a la entidad `reservas` (`activa`, `confirmada`, `liberada`); al liberarse o vencer una reserva, el asiento vuelve a `libre`.
+- Toda reserva nace con un TTL de 10 minutos (configurable vía `RESERVA_TTL_MINUTES`) y se recupera mediante liberación perezosa al consultar disponibilidad o intentar reservar ([ADR-0008](0008-control-de-concurrencia-y-ttl-reservas.md)).
+- En la etapa actual, una compra numerada referencia exactamente **1 asiento concreto** (`asiento_id`).
+- Un conflicto de asiento responde `409 Conflict`, igual que el caso B del flujo.
 
-### Compra por cantidad
+## Follow-ups (fuera de alcance actual)
 
-- Una única compra puede incluir varios tickets de una modalidad: por cantidad en la modalidad general y por asientos concretos en la modalidad numerada, hasta un límite X por compra.
-- La reserva es atómica: se reservan todos los tickets o ninguno. Si un asiento o el cupo fallan, se libera lo que ya se reservó y se responde 409.
-- La idempotencia aplica a la compra completa, no a cada ticket: una misma `Idempotency-Key` no reserva dos veces el mismo conjunto.
+Los siguientes puntos forman parte del flujo objetivo pero quedan explícitamente **fuera de alcance** de la etapa actual y se abordarán en sus propios *changes* / ADRs:
 
-## Puntos abiertos
-
-- **Duración de la reserva (TTL):** cuánto tiempo dura una reserva sin pago y quién la expira. Pertenece al change de asientos y stock.
-- **Límite X por compra:** valor, alcance (por compra, por cliente o por evento) y a qué servicio pertenece su validación.
-- **Estados de la compra:** nombres y transiciones (por ejemplo, `pendiente`, `reservada`, `pagada`, `confirmada`, `cancelada`). Se definen en el design de `compras-service`.
-- **Contrato de pago:** campos de `payment-service` y cómo informa el resultado (llamada síncrona o evento asíncrono). Se decide en el change de pagos.
-- **Modo de comunicación:** las llamadas del flujo son síncronas en la Etapa I. Migrar el flujo a comunicación asíncrona (Transactional Outbox y eventos, incluida la confirmación del pago) queda para la Etapa III.
-- **Devoluciones:** cómo se revierte una compra confirmada. Pertenece a la Etapa III.
+- **Integración con `payment-service`:** contrato de pagos, resultado síncrono o asíncrono, respuestas `402 Payment Required` / `202 Accepted` y estados intermedios de compra (`pendiente`, `reservada`, `pagada`, `confirmada`, `cancelada`).
+- **Compra por cantidad y múltiples asientos:** permitir `n` entradas generales o varios asientos concretos hasta un límite `X` por compra (incluyendo definición del alcance de `X`, reserva atómica del conjunto e idempotencia sobre la compra completa).
+- **Comunicación asíncrona (Etapa III):** migrar las llamadas síncronas del flujo a Transactional Outbox y eventos (incluida la confirmación de pago).
+- **Devoluciones y colas de venta (Etapa III):** reversión de compras confirmadas y colas virtuales si el volumen lo exige.
 
 ## Consecuencias
 
 ### Positivas
 
-- `events-service` es la única fuente de verdad de cupos y asientos.
-- Un pago rechazado no deja entradas vendidas.
-- Ambas modalidades usan el mismo orden de pasos y se diferencian solo en la reserva.
+- `events-service` es la única fuente de verdad de cupos, asientos y reservas.
+- Un fallo en confirmación o un futuro pago rechazado no deja entradas vendidas.
+- Ambas modalidades (`general` y `numerado`) comparten el mismo flujo de orquestación.
 
 ### Negativas
 
-- El flujo tiene más pasos y más puntos de fallo parcial que el registro actual.
-- La compensación debe ser idempotente y tolerar que el propio `events-service` no responda.
-- Sin TTL definido, una reserva puede quedar bloqueada si el cliente abandona el pago.
-- La orquestación síncrona encadena tres llamadas HTTP (`CS -> ES` reserva, `CS -> PS` pago, `CS -> ES` confirmación) en el camino crítico. Es la base funcional de la Etapa I. La transición a un esquema asíncrono con Transactional Outbox y eventos queda planificada para la Etapa III (resiliencia y escalabilidad).
+- El flujo orquestado tiene más pasos y puntos de fallo parcial que el registro inicial.
+- La compensación (`DELETE .../reservas/{reserva_id}`) puede fallar por red; en ese caso, la reserva queda bloqueada hasta cumplir su TTL de 10 minutos y recuperarse por liberación perezosa ([ADR-0008](0008-control-de-concurrencia-y-ttl-reservas.md)).
+- La orquestación síncrona encadena llamadas HTTP en el camino crítico (`CS -> ES` reserva y confirmación, más `CS -> PS` cuando se integre pagos). Es la base funcional de la Etapa I; la transición a un esquema asíncrono con Transactional Outbox y eventos queda planificada para la Etapa III.
 
 ## Alternativas consideradas
 

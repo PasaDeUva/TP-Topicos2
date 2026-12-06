@@ -119,7 +119,7 @@ export default function App() {
 
   return (
     <main className="app-shell">
-      <header className="app-header"><div className="brand"><span className="brand-mark" aria-hidden="true">T</span><span>TP Tópicos</span></div><span className="header-label">Acceso y cuenta</span></header>
+      <header className="app-header"><div className="brand"><span className="brand-mark" aria-hidden="true">T</span><span>Ticket+</span></div><span className="header-label">Acceso y cuenta</span></header>
       <div className="page-layout">
         <aside className="intro"><span className="intro-line" aria-hidden="true" /><h1>{session ? "Tu cuenta, en un solo lugar." : "Tu cuenta empieza acá."}</h1><p>{session ? "Consultá tus datos y administrá los roles asociados a tu cuenta." : "Ingresá para consultar tu cuenta y administrar tus roles."}</p><div className="intro-note"><strong>Acceso y cuenta</strong><span>Tu información y permisos disponibles, cuando los necesites.</span></div></aside>
         <section className="panel" aria-label="Acceso y cuenta">
