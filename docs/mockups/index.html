@@ -12,7 +12,7 @@
   <header class="header">
     <a class="brand" href="#catalogo" aria-label="Ticket+, ir a eventos"><span class="brand-mark">T</span> Ticket+</a>
     <nav aria-label="Navegación principal">
-      <a href="#catalogo">Eventos</a><a href="#entradas">Mis entradas</a><a href="#organizador">Organizador</a><a href="#admin">Administración</a>
+      <a href="#catalogo">Eventos</a><a href="#asistente">Asistente</a><a href="#entradas">Mis entradas</a><a href="#organizador">Organizador</a><a href="#admin">Administración</a>
     </nav>
     <a class="account" href="#acceso">Ingresar <span aria-hidden="true">↗</span></a>
   </header>
@@ -29,6 +29,22 @@
           <a class="event-card" href="#detalle"><div class="event-art art-blue"><span>ESCENA<br>ABIERTA</span><div class="art-window"></div><small>Historias para compartir</small></div><div class="card-meta">VIE 18 JUN · 21:00</div><h3>Escena abierta</h3><p>Teatro del Encuentro</p><strong>Desde $ 12.000</strong></a>
           <a class="event-card" href="#detalle"><div class="event-art art-yellow"><span>FERIA<br>DE IDEAS</span><div class="art-star">✳</div><small>Un día para crear</small></div><div class="card-meta">DOM 27 JUN · 11:00</div><h3>Feria de ideas</h3><p>Espacio La Estación</p><strong>Desde $ 12.000</strong></a>
         </div><p class="note">En este recorrido de ejemplo, todas las tarjetas abren el mismo detalle.</p>
+      </div>
+    </section>
+
+    <section class="screen content narrow" id="asistente">
+      <a class="back" href="#catalogo">← Volver a eventos</a>
+      <div class="assistant-heading"><div><p class="eyebrow">Descubrí eventos</p><h1>Asistente Ticket+</h1><p class="lead">Contanos qué buscás y explorá eventos del catálogo.</p></div><span class="assistant-demo">Conversación de ejemplo</span></div>
+      <div class="chat-panel" aria-label="Ejemplo de conversación con el asistente">
+        <div class="chat-thread">
+          <div class="chat-message chat-user"><span class="chat-sender">Vos</span><p>¿Qué eventos hay en Córdoba capital el próximo fin de semana?</p></div>
+          <div class="chat-message chat-assistant"><span class="chat-sender">Asistente</span><p>¿Te referís al fin de semana en curso o al siguiente?</p><div class="chat-options"><span>Del 4 al 6 de junio</span><span>Del 11 al 13 de junio</span></div></div>
+          <div class="chat-message chat-user"><span class="chat-sender">Vos</span><p>Al siguiente.</p></div>
+          <div class="chat-message chat-assistant"><span class="chat-sender">Asistente</span><p>Encontré este evento de ejemplo en Córdoba capital para ese fin de semana:</p><a class="chat-event" href="#detalle"><span class="chat-event-art" aria-hidden="true">T</span><span><strong>La ciudad suena</strong><small>12 de junio · Córdoba capital</small><small>Centro Cultural del Puerto</small><b>Ver evento</b></span></a><p class="chat-hint">Consultá la disponibilidad de entradas en el detalle del evento.</p></div>
+        </div>
+        <div class="chat-limit"><strong>Consultas de visitante</strong><span>Después de tres consultas, iniciá sesión para continuar.</span><a href="#acceso">Iniciar sesión</a></div>
+        <div class="chat-input"><span>Escribí qué tipo de evento buscás</span><button type="button" disabled>Enviar</button></div>
+        <p class="chat-caption">Esta conversación es una demostración estática con datos ficticios.</p>
       </div>
     </section>
 
