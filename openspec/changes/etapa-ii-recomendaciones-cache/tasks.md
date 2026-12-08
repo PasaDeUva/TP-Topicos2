@@ -1,5 +1,33 @@
 # Tasks
 
+## Organización para tres integrantes
+
+Los tres verticales incluyen backend, su módulo de interfaz y las pruebas correspondientes. La asignación de cada vertical a una persona queda a definir por el equipo; asumir la base compartida no asigna automáticamente un vertical.
+
+| Frente | Alcance y tareas | Integración |
+|---|---|---|
+| Base compartida | Responsable: integrante que asumió la base web. Navegación, sesión y proxy (`0.2`, `0.3`); los tres acuerdan contratos (`0.1`). | Integrar la base común antes de conectar las vistas; conservar el acceso, la cuenta y la administración existentes. |
+| Vertical 1: Eventos | Catálogo y detalle web (`0.4`), catálogo descriptivo y cache (`1.1`–`1.4`), ubicación y búsqueda (`4.1`–`4.3`), y verificación de cache (`3.2`). | Publicar el contrato de catálogo y disponibilidad acordado en `0.1`; coordinar Redis y Compose con los demás frentes. |
+| Vertical 2: Compras | Compra y compras propias en la web (`0.5`), preferencias y recomendaciones (`2.1`–`2.5`), y escenarios multiservicio (`3.1`). | Consumir el contrato de Eventos y coordinar los puntos compartidos de `compras-service` con el asistente. |
+| Vertical 3: Asistente | Modelo local, límites, endpoint y chat (`5.1`–`5.7`); escenarios integrados del asistente (`6.1`, `6.2`). | Consumir los contratos de Eventos y recomendaciones; coordinar el montaje de rutas y los archivos comunes de Compras con el vertical 2. |
+| Cierre conjunto | Los tres revisan integración, verificaciones multiservicio (`3.1`, `3.2`, `6.1`, `6.2`) y alcance final (`6.3`). | Completar la integración con servicios reales y proveedor controlado antes de archivar. |
+
+### Dependencias y trabajo en paralelo
+
+- Primero acordar `0.1` y preparar `0.2`–`0.3`; los verticales pueden comenzar diseño, pruebas y componentes aislados con respuestas simuladas mientras se integra la base.
+- El vertical 2 puede desarrollar contra el contrato de Eventos simulado; la verificación real de recomendaciones requiere catálogo y disponibilidad del vertical 1.
+- El vertical 3 puede avanzar con modelo local, fechas, cuota y UI simulada; la verificación real requiere las consultas de los verticales 1 y 2 y la ruta de detalle funcional.
+- Redis, `compose.yaml`, el arnés E2E, la navegación y el montaje de rutas de Compras son puntos compartidos. Coordinar su responsable e integrar los cambios comunes de forma secuencial para evitar sobrescrituras; no publicar Redis en el host salvo que se necesite para desarrollo.
+- Cada frente conserva sus pruebas y documentación. Los identificadores de las tareas existentes se mantienen; cada frente marca sus tareas al integrarlas y el cierre conjunto verifica los recorridos completos.
+
+## 0. Base web e integración compartida
+
+- [ ] 0.1 Acordar los detalles pendientes de los contratos de catálogo, preferencias, recomendaciones y conversación; publicar ejemplos y verificar que los tres verticales puedan desarrollar contra respuestas simuladas.
+- [ ] 0.2 Preparar navegación por hash y sesión compartida con catálogo como inicio, preservando acceso y administración; verificar redirección de recorridos protegidos y regreso sin compra automática.
+- [ ] 0.3 Configurar el proxy de desarrollo para Eventos, Compras y asistente en el mismo origen; verificar el enrutamiento sin romper Identity.
+- [ ] 0.4 Incorporar vistas web funcionales de catálogo y detalle; verificar navegación, datos de Eventos y consulta de disponibilidad. Responsable: vertical 1.
+- [ ] 0.5 Incorporar compra de una entrada y consulta de compras propias en la web; verificar selección general o numerada, sesión y generación de historial real. Responsable: vertical 2.
+
 ## 1. Catálogo descriptivo y cache
 
 - [ ] 1.1 Exponer en Eventos una representación descriptiva sin estados de asientos, conservando los endpoints actuales; verificar sus campos y compatibilidad con pruebas de API.
@@ -22,17 +50,17 @@
 
 ## 4. Ubicación y consulta del catálogo
 
-- [ ] 4.1 Definir y migrar ciudad, provincia e imagen opcional para eventos, preservando registros anteriores; probar alta, edición y compatibilidad.
+- [ ] 4.1 Migrar ciudad, provincia e imagen opcional para eventos y exigir ubicación en altas nuevas, preservando registros anteriores; actualizar clientes y probar alta, edición y compatibilidad de consulta.
 - [ ] 4.2 Exponer búsqueda paginada por ciudad, provincia y rango temporal; probar filtros, límites, eventos inactivos y ubicación desconocida.
 - [ ] 4.3 Incorporar los campos descriptivos al cache y verificar invalidación, representación sin stock y compatibilidad con las consultas existentes.
 
 ## 5. Asistente y control de uso
 
-- [ ] 5.1 Evaluar una opción local y una externa con consultas representativas en español, hardware objetivo, latencia, costo y privacidad; documentar la elección y actualizar el ADR antes de implementar el adaptador.
-- [ ] 5.2 Resolver y documentar el contrato de inicio y renovación de la ventana de 24 horas, qué mensajes consumen cuota, límites de usuarios autenticados y comportamiento ante fallo del control; verificar los escenarios con el equipo.
+- [ ] 5.1 Evaluar variantes locales compatibles con Ollama con consultas en español y el hardware objetivo; documentar modelo, recursos, latencia y puesta en marcha antes de implementar el adaptador.
+- [ ] 5.2 Documentar los detalles pendientes de respuestas, referencias de conversación, conservación de contadores y control de ráfagas; verificar los escenarios con el equipo.
 - [ ] 5.3 Implementar el endpoint y adaptador del modelo con salida validada y consulta de catálogo; probar ausencia de resultados, salida inválida y fallos del modelo o Eventos.
 - [ ] 5.4 Resolver fechas relativas con reloj y zona horaria definidos; probar lunes a jueves, viernes a domingo, cambio de mes y fecha explícita.
-- [ ] 5.5 Implementar límites atómicos y compartidos por IP y dispositivo, con tres consultas anónimas por 24 horas; probar concurrencia, expiración, IP compartida e inicio de sesión.
+- [ ] 5.5 Implementar límites diarios atómicos y compartidos: tres consultas anónimas por IP y cookie de dispositivo y 30 configurables por cuenta, con reinicio a medianoche de Argentina; probar concurrencia, aclaraciones, errores, IP compartida y caída de Redis.
 - [ ] 5.6 Integrar recomendaciones autenticadas sin exponer historial de otras cuentas; probar aislamiento, sesión inválida y consultas de visitantes.
 - [ ] 5.7 Incorporar chat web con tarjetas y enlace al detalle, aclaración de fechas y estados de carga, límite, vacío y error; verificar accesibilidad y navegación.
 

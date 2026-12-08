@@ -176,6 +176,7 @@ El repositorio cuenta con configuraciones y sincronización automática de skill
 - [Cómo trabajar con OpenSpec](docs/openspec.md)
 - [Desarrollo local y configuración del IDE](docs/local-development.md)
 - [Glosario de términos de la plataforma](docs/glosario.md)
+- [Opciones de modelos para el asistente (planificación)](docs/modelos-asistente.md)
 - [Decisiones arquitectónicas (ADRs)](docs/adr/README.md)
 - [Estrategia de CI/CD y Hooks](docs/ci-cd.md)
 - [Documentación de Backend](backend/README.md)

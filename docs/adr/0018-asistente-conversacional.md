@@ -9,9 +9,9 @@ La Etapa II incorporará consultas en lenguaje natural sobre eventos y recomenda
 
 ## Decisión
 
-Se propone un endpoint de asistente que interpreta la intención con un modelo de lenguaje, valida sus resultados estructurados y consulta los servicios responsables antes de responder. Las tarjetas y enlaces se construyen a partir de eventos reales. El historial y las preferencias solo se utilizan para la cuenta autenticada. La búsqueda por ciudad y fecha estará disponible para visitantes con un límite de uso.
+Se propone un módulo de asistente separado dentro de `compras-service`, con endpoint público `POST /asistente/mensajes`. Interpretará la intención con un modelo de lenguaje, validará sus resultados estructurados y consultará los servicios responsables antes de responder. Las tarjetas y enlaces se construyen a partir de eventos reales. El historial y las preferencias solo se utilizan para la cuenta autenticada. La búsqueda por ciudad y fecha estará disponible para visitantes con un límite de uso.
 
-La ubicación definitiva del endpoint y la elección de proveedor, modelo y despliegue quedan pendientes de evaluación. Se probará una opción local liviana y una alternativa externa según disponibilidad, costo, privacidad y latencia, sin introducir una dependencia de producto específica como decisión aceptada.
+Para la presentación se propone usar un modelo local configurado en Ollama, accesible desde el entorno de Docker Compose. La variante concreta se elegirá después de evaluar calidad en español, recursos y latencia en el equipo de presentación. El uso de proveedores externos no está decidido ni se requiere para la primera integración.
 
 ## Consecuencias
 
@@ -24,8 +24,11 @@ La ubicación definitiva del endpoint y la elección de proveedor, modelo y desp
 
 - Se agregan latencia, capacidad de cómputo y posibles fallos del proveedor.
 - Se requieren controles de uso, validación de salida y protección de datos.
+- Compras asume una responsabilidad adicional y el modelo local consume recursos del equipo de presentación.
 
 ## Alternativas consideradas
 
 - **Respuesta basada solo en conocimiento del modelo:** descartada, podría inventar eventos o disponibilidad.
 - **Búsqueda mediante formulario sin IA:** más simple y predecible, pero no satisface la experiencia conversacional solicitada.
+- **Servicio de asistente independiente:** separa despliegue y fallos, pero añade infraestructura; se podrá evaluar si el módulo crece.
+- **API externa como integración inicial:** evita ejecutar un modelo local, pero agrega dependencia de red, credenciales y condiciones del proveedor.
