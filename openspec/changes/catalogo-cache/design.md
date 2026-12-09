@@ -1,0 +1,55 @@
+# Design
+
+## Context
+
+El catálogo actual en `events-service` incluye estados de asientos y aún no cuenta con ubicación estructurada ni cache compartido; Redis todavía no forma parte de Compose. Este cambio establece la base web común y el catálogo descriptivo cacheado que consumirán luego recomendaciones y el asistente conversacional.
+
+## Goals / Non-Goals
+
+**Goals:**
+- Separar la información descriptiva compartida de la disponibilidad dinámica de asientos y cupos.
+- Mantener el catálogo operativo ante indisponibilidad de Redis.
+- Incorporar ubicación estructurada e imagen opcional conservando compatibilidad con eventos previos.
+- Preparar la base web compartida (navegación por hash, sesión y proxy de Vite) con vistas de catálogo y detalle.
+
+**Non-Goals:**
+- Usar datos cacheados para decidir reservas, compras o permisos.
+- Incorporar colas de venta, devoluciones o búsqueda avanzada completa.
+- Implementar recomendaciones personalizadas o el asistente conversacional (abordados en cambios propios).
+
+## Decisions
+
+### Catálogo descriptivo y disponibilidad
+
+Eventos provee una representación descriptiva pública separada de la respuesta actual que contiene estados de asientos. El catálogo descriptivo no constituye una garantía de stock: el detalle consulta inventario vigente y la reserva sigue siendo la operación autoritativa.
+
+Eventos incorporará ciudad y provincia diferenciadas, obligatorias al crear eventos nuevos, y URL de imagen opcional; la UI mostrará una alternativa visual si falta o falla la imagen. Los eventos previos sin ubicación continuarán consultables y editables, pero no serán coincidencias verificadas al filtrar por ciudad. La obligación de ubicación cambia el contrato de creación: se actualizarán sus clientes y pruebas, preservando las consultas existentes.
+
+`GET /eventos/catalogo` ofrecerá filtros opcionales por ciudad, provincia y rango de fechas y devolverá `eventos`, `pagina` y `total_paginas`. Cada evento incluirá `id`, `nombre`, `descripcion` opcional, `fecha`, `ciudad`, `provincia`, `lugar`, `imagen_url` opcional y modalidades (`id`, `nombre`, `tipo`), sin cupos ni estados de asientos. La página tendrá 20 resultados por defecto y como máximo 100; un intervalo no excederá un año, incluirá ambos días y se interpretará en la zona de Argentina. La ruta estática debe preceder a `/eventos/{evento_id}`.
+
+### Cache-aside en Eventos
+
+El [ADR-0017](../../../docs/adr/0017-cache-catalogo-redis.md) establece Redis compartido, TTL máximo de 60 segundos e invalidación después de confirmar creaciones, ediciones y bajas. La lectura en fallo de cache consulta directamente PostgreSQL; Redis no es fuente de verdad.
+
+La implementación debe evitar que una lectura iniciada antes de una escritura confirmada vuelva a publicar en cache datos antiguos después de una invalidación exitosa. Una estrategia posible es validar de forma atómica una versión de generación al publicar. Si Redis o la invalidación fallan, el TTL debe acotar la antigüedad desde la lectura original, sin renovar entradas obsoletas por carreras. La implementación debe comprobar estos límites con pruebas concurrentes.
+
+### Base web compartida
+
+La presentación usará Docker Compose como entorno local de desarrollo y un único origen web; el proxy de Vite dirigirá las rutas a los servicios. Se preparará una base común de navegación y sesión antes de integrar los verticales, preservando acceso y administración. Las rutas base acordadas son `#catalogo` (inicio público), `#eventos/:id` y `#cuenta`. El catálogo y el detalle serán públicos; los recorridos protegidos solicitan sesión y regresan a la pantalla de origen sin ejecutar automáticamente una compra.
+
+### Alternativas
+
+El cache local en memoria evita incorporar Redis, pero no comparte invalidación entre instancias, como se detalla en el [ADR-0017](../../../docs/adr/0017-cache-catalogo-redis.md).
+
+## Risks / Trade-offs
+
+- **[Redis inaccesible o invalidación concurrente]** → Acceder a PostgreSQL ante fallo, usar expiración acotada (TTL máximo de 60 segundos) y probar carreras de lectura/escritura.
+- **[Datos dinámicos en cache compartido]** → Excluir cupos y estados de asientos de `GET /eventos/catalogo` y del cache descriptivo.
+- **[Clientes existentes de `POST /eventos`]** → Actualizar clientes y pruebas para enviar ciudad y provincia, conservando la consulta de eventos previos sin ubicación.
+
+## Migration Plan
+
+1. Incorporar Redis en `compose.yaml` y configuración opcional con fallback, junto con la representación descriptiva, sin romper endpoints existentes.
+2. Preparar la navegación compartida, proxy de desarrollo y vistas de catálogo y detalle.
+3. Migrar ciudad, provincia e imagen opcional en Eventos, exponer `GET /eventos/catalogo` y conectar los campos descriptivos al cache.
+4. Verificar frescura, carreras, caída de Redis, compatibilidad de consultas previas e integración web. Para revertir, desactivar el uso de Redis y retirar la ruta de catálogo descriptivo.
