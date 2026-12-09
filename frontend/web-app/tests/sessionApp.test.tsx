@@ -28,6 +28,23 @@ describe("session interface", () => {
     expect(await screen.findByText("La sesión no es válida. Inicie sesión nuevamente.")).toBeTruthy();
     expect(screen.queryByText(/Email:/)).toBeNull();
   });
+  it("updates navbar links via onAccountChange when GET /auth/me loads", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        account_id: "123",
+        email: "cliente@example.com",
+        roles: [{ role: "cliente", status: "activo" }],
+      }),
+    }));
+    render(<App />);
+    expect(await screen.findByText("Email: cliente@example.com")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Recomendados" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Mis entradas" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Cliente · Cuenta/ })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Mis eventos" })).toBeNull();
+  });
+
   it("restores a session and clears account data after logout", async () => {
     const user = userEvent.setup();
     render(<App />);

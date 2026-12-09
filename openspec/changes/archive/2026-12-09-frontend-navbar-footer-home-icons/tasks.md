@@ -2,8 +2,8 @@
 
 ## 1. Componentes de navegación y pie de página
 
-- [x] 1.1 Crear `frontend/web-app/src/Navbar.tsx` con la marca e ícono de inicio (`Ticket+` → `#catalogo`), íconos SVG de sección, enlaces filtrados por rol activo (`Eventos`, `Recomendados`, `Mis entradas`, `Mis eventos`, `Administración`) y enlace/píldora de cuenta (`Ingresar` o `<Rol> · Cuenta`), verificando con pruebas unitarias en `navigation.test.tsx`.
-- [x] 1.2 Crear `frontend/web-app/src/Footer.tsx` con la marca/ícono hacia `#catalogo` y el texto del mockup (`Eventos y entradas en un solo lugar.`), verificando su renderizado y enlace en `navigation.test.tsx`.
+- [x] 1.1 Crear `frontend/web-app/src/components/Navbar.tsx` con la marca e ícono de inicio (`Ticket+` → `#catalogo`), íconos SVG de sección, enlaces filtrados por rol activo (`Eventos`, `Recomendados`, `Mis entradas`, `Mis eventos`, `Administración`) y enlace/píldora de cuenta (`Ingresar` o `<Rol> · Cuenta`), verificando con pruebas unitarias en `navigation.test.tsx`.
+- [x] 1.2 Crear `frontend/web-app/src/components/Footer.tsx` con la marca/ícono hacia `#catalogo` y el texto del mockup (`Eventos y entradas en un solo lugar.`), verificando su renderizado y enlace en `navigation.test.tsx`.
 
 ## 2. Integración en el shell web y estilos
 
