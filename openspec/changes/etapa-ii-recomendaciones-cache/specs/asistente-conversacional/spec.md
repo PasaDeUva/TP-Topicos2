@@ -7,7 +7,7 @@ Permitir que visitantes y clientes consulten eventos mediante una conversación 
 ## ADDED Requirements
 
 ### Requirement: Consulta conversacional de eventos
-El sistema SHALL permitir a visitantes y clientes consultar eventos mediante un endpoint y una interfaz de chat. La interpretación de la consulta SHALL emplear un modelo de lenguaje y los resultados SHALL provenir del catálogo.
+El sistema SHALL permitir a visitantes y clientes consultar eventos mediante `POST /asistente/mensajes` y una interfaz de chat. La interpretación SHALL emplear un modelo de lenguaje local configurado en Ollama y los resultados SHALL provenir del catálogo.
 
 #### Scenario: Consulta por ciudad y fechas
 - **WHEN** una persona pregunta por eventos en una ciudad y un intervalo de fechas identificables
@@ -55,15 +55,27 @@ El sistema MUST limitar el uso de preferencias e historial a la cuenta cliente a
 - **THEN** el asistente solicita inicio de sesión sin consultar datos privados
 
 ### Requirement: Límite de consultas de visitante
-El sistema MUST permitir hasta tres consultas de visitante en una ventana de 24 horas y aplicar controles por IP y dispositivo. Al alcanzar el límite MUST solicitar inicio de sesión para continuar; los contadores MUST verificarse en el servidor.
+El sistema MUST permitir hasta tres consultas diarias de visitante mediante controles por IP y dispositivo, y 30 por cuenta autenticada como valor inicial configurable. Los contadores MUST verificarse en el servidor y reiniciarse a medianoche de Argentina. Al alcanzar el límite de visitante MUST solicitar inicio de sesión para continuar.
 
 #### Scenario: Cuarta consulta de visitante
-- **WHEN** un visitante alcanza el límite aplicable y solicita otra consulta antes de que termine la ventana
-- **THEN** el sistema no procesa la consulta y solicita iniciar sesión
+- **WHEN** un visitante alcanza el límite aplicable y solicita otra consulta antes de medianoche de Argentina
+- **THEN** el sistema responde 429 con la hora de reinicio, no procesa la consulta y solicita iniciar sesión
 
-#### Scenario: Ventana vencida
-- **WHEN** transcurre la ventana de 24 horas del control aplicable
-- **THEN** el visitante puede realizar nuevas consultas sujetas a los límites vigentes
+#### Scenario: Reinicio diario
+- **WHEN** llega la medianoche de Argentina
+- **THEN** se reinician los contadores diarios y la persona puede consultar nuevamente sujeta a los límites vigentes
+
+#### Scenario: Cuota de cuenta agotada
+- **WHEN** una cuenta autenticada alcanza el límite configurado y solicita otra consulta
+- **THEN** el sistema responde 429 con la hora de reinicio sin procesar la consulta
+
+#### Scenario: Aclaración de una consulta
+- **WHEN** una persona responde a una aclaración del asistente vinculada a su consulta
+- **THEN** la aclaración no consume una consulta adicional
+
+#### Scenario: Fallo sin respuesta
+- **WHEN** ocurre un error y el asistente no puede completar una respuesta
+- **THEN** no se descuenta una consulta de la cuota diaria
 
 #### Scenario: Uso concurrente
 - **WHEN** varias solicitudes concurrentes compiten por la última consulta disponible de un mismo control
@@ -73,9 +85,20 @@ El sistema MUST permitir hasta tres consultas de visitante en una ventana de 24 
 El sistema MUST informar cuando no puede interpretar la consulta o consultar el catálogo sin presentar datos inventados como resultados. Si falta un dato necesario, SHALL solicitar aclaración.
 
 #### Scenario: Servicio no disponible
-- **WHEN** el modelo o el catálogo no está disponible
-- **THEN** el asistente informa que no pudo completar la consulta y permite reintentar
+- **WHEN** el modelo, el catálogo o el control de cuota no está disponible
+- **THEN** el asistente responde 503, informa que no pudo completar la consulta y permite reintentar
 
 #### Scenario: Ciudad ambigua
 - **WHEN** la ubicación indicada no permite identificar una ciudad de forma confiable
 - **THEN** el asistente pide aclarar la ubicación antes de buscar
+
+### Requirement: Contrato conversacional
+El endpoint SHALL aceptar un mensaje inicial o una opción de aclaración asociada a `conversacion_id`. Las respuestas normales SHALL incluir `estado`, `mensaje`, `opciones` y `eventos`; el estado SHALL distinguir resultados, aclaración y ausencia de resultados. El sistema MUST vincular la conversación al visitante o cuenta correspondiente.
+
+#### Scenario: Aclaración válida
+- **WHEN** la persona elige una opción de aclaración para su conversación
+- **THEN** el sistema procesa la elección como continuación de la consulta original
+
+#### Scenario: Conversación ajena
+- **WHEN** una persona intenta continuar una conversación perteneciente a otra cuenta o visitante
+- **THEN** el sistema rechaza el intento sin revelar el contenido
