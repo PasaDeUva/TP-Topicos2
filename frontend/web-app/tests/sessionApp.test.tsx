@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import App from "../src/App";
 
 const mocks = vi.hoisted(() => ({ restore: vi.fn(), signOut: vi.fn(), change: undefined as (() => void) | undefined }));
-vi.mock("../src/sessionCoordinator", () => ({
+vi.mock("../src/session/sessionCoordinator", () => ({
   SessionCoordinator: class {
     constructor(onChange: () => void) { mocks.change = onChange; }
     restore = mocks.restore;

@@ -3,8 +3,8 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import App from "../src/App";
 
-vi.mock("../src/sessionCoordinator", async () => {
-  const identity = await import("../src/identity");
+vi.mock("../src/session/sessionCoordinator", async () => {
+  const identity = await import("../src/api/identity");
   return { SessionCoordinator: class {
     restore() { return Promise.reject(new identity.IdentityError(401)); }
     async signIn(email: string, password: string) { return { ...await identity.login(email, password), generation: "test" }; }

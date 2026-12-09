@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import AccountView from "./AccountView";
-import { IdentityError, register, type Role } from "./identity";
-import { SessionCoordinator, type CoordinatedSession } from "./sessionCoordinator";
+import AccountView from "./features/account/AccountView";
+import { IdentityError, register, type Role } from "./api/identity";
+import { SessionCoordinator, type CoordinatedSession } from "./session/sessionCoordinator";
 
 export default function App() {
   const [mode, setMode] = useState<"login" | "register">("login");
