@@ -22,6 +22,7 @@ La Etapa II requiere recomendaciones personalizadas y una estrategia de cache. S
 - `recomendaciones-de-eventos`: preferencias del cliente, orden de recomendaciones y comportamiento sin historial.
 - `cache-de-catalogo`: frescura y disponibilidad del cache de datos descriptivos públicos.
 - `asistente-conversacional`: consulta de eventos, aclaración de fechas y límites del chat.
+- `catalogo-eventos-web`: consulta pública paginada del catálogo, búsqueda por ubicación y fechas, detalle de evento y disponibilidad en tiempo real desde la web.
 
 ### Modified Capabilities
 

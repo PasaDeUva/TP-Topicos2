@@ -25,15 +25,15 @@ Los tres verticales incluyen backend, su módulo de interfaz y las pruebas corre
 - [ ] 0.1 Acordar los detalles pendientes de los contratos de catálogo, preferencias, recomendaciones y conversación; publicar ejemplos y verificar que los tres verticales puedan desarrollar contra respuestas simuladas.
 - [ ] 0.2 Preparar navegación por hash y sesión compartida con catálogo como inicio, preservando acceso y administración; verificar redirección de recorridos protegidos y regreso sin compra automática.
 - [ ] 0.3 Configurar el proxy de desarrollo para Eventos, Compras y asistente en el mismo origen; verificar el enrutamiento sin romper Identity.
-- [ ] 0.4 Incorporar vistas web funcionales de catálogo y detalle; verificar navegación, datos de Eventos y consulta de disponibilidad. Responsable: vertical 1.
+- [ ] 0.4 Incorporar vistas web funcionales de catálogo (`#catalogo`) y detalle (`#eventos/:id`) según `catalogo-eventos-web` (`CatalogView`, `EventDetailView`, `events.ts`); verificar navegación, filtros, fallback de imagen, datos de Eventos, consulta de disponibilidad y compatibilidad de sesión/admin existentes. Responsable: vertical 1.
 - [ ] 0.5 Incorporar compra de una entrada y consulta de compras propias en la web; verificar selección general o numerada, sesión y generación de historial real. Responsable: vertical 2.
 
 ## 1. Catálogo descriptivo y cache
 
-- [ ] 1.1 Exponer en Eventos una representación descriptiva sin estados de asientos, conservando los endpoints actuales; verificar sus campos y compatibilidad con pruebas de API.
-- [ ] 1.2 Incorporar Redis al entorno local y configurar el cache-aside descriptivo con TTL máximo de 60 segundos; probar aciertos, expiración y acceso a la fuente ante fallos.
-- [ ] 1.3 Invalidar el cache al crear, editar o dar de baja eventos; probar invalidación exitosa, fallida y lecturas concurrentes que intenten repoblar datos anteriores.
-- [ ] 1.4 Documentar configuración, fallback y límites del cache; verificar que inventario dinámico y datos personalizados no se guarden en el cache descriptivo compartido.
+- [ ] 1.1 Exponer `GET /eventos/catalogo` en Eventos como representación descriptiva paginada (con `venue`, modalidades sin estados de asientos y orden determinista), antes de `/eventos/{evento_id}` y conservando los endpoints actuales; verificar sus campos y compatibilidad con pruebas de API.
+- [ ] 1.2 Incorporar `redis:7-alpine` al entorno local (sin `depends_on` bloqueante y con `REDIS_URL` opcional) y configurar el cache-aside descriptivo por generación con TTL máximo de 60 segundos; probar aciertos, expiración y acceso directo a PostgreSQL ante fallos de Redis.
+- [ ] 1.3 Invalidar la versión de cache al confirmar altas, ediciones o bajas en Eventos y validar versión/TTL atómicamente al publicar; probar invalidación exitosa, fallida y lecturas concurrentes que intenten repoblar datos anteriores.
+- [ ] 1.4 Documentar configuración (`REDIS_URL`), fallback y límites del cache; verificar que inventario dinámico, asientos y datos personalizados no se guarden en el cache descriptivo compartido.
 
 ## 2. Preferencias y recomendaciones
 
@@ -46,13 +46,13 @@ Los tres verticales incluyen backend, su módulo de interfaz y las pruebas corre
 ## 3. Verificación multiservicio
 
 - [ ] 3.1 Extender la suite E2E para verificar preferencias, historial, cliente nuevo y aislamiento de cuentas con los servicios reales.
-- [ ] 3.2 Verificar con Redis real las actualizaciones del catálogo, el TTL y el fallback ante caída; ejecutar las pruebas relevantes de Eventos, Compras y frontend.
+- [ ] 3.2 Verificar con Redis real en Compose las actualizaciones del catálogo, invalidación por escritura, el TTL y el fallback ante caída de Redis; ejecutar las pruebas relevantes de Eventos, Compras y frontend (`events-service`, `frontend/web-app` y `suite-e2e-backend`).
 
 ## 4. Ubicación y consulta del catálogo
 
-- [ ] 4.1 Migrar ciudad, provincia e imagen opcional para eventos y exigir ubicación en altas nuevas, preservando registros anteriores; actualizar clientes y probar alta, edición y compatibilidad de consulta.
-- [ ] 4.2 Exponer búsqueda paginada por ciudad, provincia y rango temporal; probar filtros, límites, eventos inactivos y ubicación desconocida.
-- [ ] 4.3 Incorporar los campos descriptivos al cache y verificar invalidación, representación sin stock y compatibilidad con las consultas existentes.
+- [ ] 4.1 Crear migración Alembic `0003` con `ciudad`, `provincia` e `imagen_url` (`http`/`https`, máx. 500 chars) opcional en base y exigir ubicación en altas nuevas (`POST /eventos`), preservando registros anteriores para lectura y `PUT`; actualizar en el mismo cambio `suite-e2e-backend`, `verify_compose.py` y pruebas de `events-service`.
+- [ ] 4.2 Exponer búsqueda paginada en `GET /eventos/catalogo` por filtros parciales de `ciudad`, `provincia`, `fecha_desde` y `fecha_hasta` (Zona Argentina, máx. 365 días, `pagina`/`tamano` máx. 100); probar filtros, límites, páginas fuera de rango, `400` en parámetros inválidos, eventos inactivos y ubicación desconocida.
+- [ ] 4.3 Incorporar `ciudad`, `provincia`, `venue` e `imagen_url` y claves con parámetros normalizados al cache por generación; verificar invalidación, representación sin stock y compatibilidad con las consultas existentes.
 
 ## 5. Asistente y control de uso
 
