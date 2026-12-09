@@ -4,7 +4,8 @@ const error = document.querySelector('#selection-error');
 let seat = '';
 
 function updateTicket() {
-  const numbered = document.querySelector('input[name="ticket"]:checked').value === 'numerada';
+  const checked = document.querySelector('input[name="ticket"]:checked');
+  const numbered = checked && checked.value === 'numerado';
   seatPicker.hidden = !numbered;
   error.hidden = true;
   const description = numbered ? `Platea · ${seat ? `asiento ${seat}` : '1 entrada'}` : 'General · 1 entrada';
@@ -16,6 +17,7 @@ function updateTicket() {
   document.querySelector('#my-ticket').textContent = description;
 }
 ticketOptions.forEach(option => option.addEventListener('change', updateTicket));
+
 document.querySelectorAll('[data-seat]').forEach(button => button.addEventListener('click', () => {
   seat = button.dataset.seat;
   document.querySelectorAll('[data-seat]').forEach(item => {
@@ -25,9 +27,42 @@ document.querySelectorAll('[data-seat]').forEach(button => button.addEventListen
   });
   updateTicket();
 }));
+
+// Selección dinámica de evento hacia #detalle / #compra / #confirmacion
+function selectEventIntoDetail({ title, date, location, venue }) {
+  if (!title) return;
+  const titleEl = document.querySelector('#detail-title');
+  const dateEl = document.querySelector('#detail-date');
+  const locEl = document.querySelector('#detail-location');
+  const venueEl = document.querySelector('#detail-venue');
+  const posterEl = document.querySelector('#detail-poster-text');
+  const sumEv = document.querySelector('#summary-event');
+  const sumMeta = document.querySelector('#summary-meta');
+  const confEv = document.querySelector('#confirmed-event');
+  if (titleEl) titleEl.textContent = title;
+  if (dateEl && date) dateEl.textContent = date;
+  if (locEl && location) locEl.textContent = location;
+  if (venueEl && venue) venueEl.textContent = venue;
+  if (posterEl) posterEl.textContent = title.toUpperCase();
+  if (sumEv) sumEv.textContent = title;
+  if (sumMeta && date && location && venue) sumMeta.innerHTML = `${date}<br>${location} · ${venue}`;
+  if (confEv) confEv.textContent = title.toUpperCase();
+}
+
+document.querySelectorAll('#catalog-grid .event-card, #recommended-list .rec-card').forEach(card => {
+  card.addEventListener('click', () => {
+    const title = card.querySelector('h3')?.textContent?.trim();
+    const meta = card.querySelector('.card-meta')?.textContent?.trim() || 'Próxima fecha';
+    const placeLine = card.querySelector('p')?.textContent?.trim() || '';
+    const [location, venue] = placeLine.split(' · ');
+    selectEventIntoDetail({ title, date: meta, location: location || 'Argentina', venue: venue || placeLine });
+  });
+});
+
 let pendingReturnToDetail = false;
 document.querySelector('#continue-purchase').addEventListener('click', event => {
-  if (document.querySelector('input[name="ticket"]:checked').value === 'numerada' && !seat) {
+  const checked = document.querySelector('input[name="ticket"]:checked');
+  if (checked && checked.value === 'numerado' && !seat) {
     event.preventDefault();
     error.hidden = false;
     error.focus();
@@ -42,6 +77,23 @@ document.querySelector('#continue-purchase').addEventListener('click', event => 
     window.location.hash = '#acceso';
   }
 });
+
+// Errores simulados en #compra (ADR-0005 / ADR-0006 / ADR-0008)
+const purchaseError = document.querySelector('#purchase-error');
+if (purchaseError) {
+  document.querySelector('#sim-409')?.addEventListener('click', () => {
+    purchaseError.textContent = '409 Conflict: El asiento o cupo ya no está disponible. Volvé al evento para elegir otro.';
+    purchaseError.hidden = false;
+  });
+  document.querySelector('#sim-503')?.addEventListener('click', () => {
+    purchaseError.textContent = '503 Service Unavailable: No se pudo verificar el inventario con Eventos. Intentá nuevamente.';
+    purchaseError.hidden = false;
+  });
+  document.querySelector('#confirm-purchase-btn')?.addEventListener('click', () => {
+    purchaseError.hidden = true;
+  });
+}
+
 document.querySelectorAll('[data-demo-form]').forEach(form => form.addEventListener('submit', event => {
   event.preventDefault();
   form.parentElement.querySelector('.form-message').textContent = form.dataset.demoForm;
@@ -56,14 +108,54 @@ document.querySelectorAll('[data-demo-form]').forEach(form => form.addEventListe
     if (pendingReturnToDetail) {
       pendingReturnToDetail = false;
       window.location.hash = '#detalle';
+    } else {
+      window.location.hash = '#cuenta';
     }
   }
 }));
-document.querySelector('#event-type').addEventListener('change', event => {
-  const numbered = event.target.value === 'numerada';
-  document.querySelector('#capacity-label').hidden = numbered;
-  document.querySelector('#numbered-info').hidden = !numbered;
+
+// Editor de eventos (#editar)
+const eventTypeSelect = document.querySelector('#event-type');
+if (eventTypeSelect) {
+  eventTypeSelect.addEventListener('change', event => {
+    const numbered = event.target.value === 'numerado';
+    document.querySelector('#general-fields').hidden = numbered;
+    document.querySelector('#numbered-info').hidden = !numbered;
+  });
+}
+
+document.querySelector('#new-event-btn')?.addEventListener('click', () => {
+  const title = document.querySelector('#editor-title');
+  const form = document.querySelector('#event-editor-form');
+  if (title) title.textContent = 'Crear evento';
+  if (form) form.reset();
+  if (document.querySelector('#general-fields')) document.querySelector('#general-fields').hidden = false;
+  if (document.querySelector('#numbered-info')) document.querySelector('#numbered-info').hidden = true;
 });
+
+document.querySelectorAll('[data-edit-event]').forEach(link => {
+  link.addEventListener('click', () => {
+    const title = document.querySelector('#editor-title');
+    if (title) title.textContent = 'Editar evento';
+    const row = link.closest('tr');
+    const name = row?.querySelector('strong')?.textContent?.trim() || '';
+    if (document.querySelector('#ev-name')) document.querySelector('#ev-name').value = name;
+    if (document.querySelector('#ev-venue')) document.querySelector('#ev-venue').value = 'Centro Cultural del Puerto';
+    if (document.querySelector('#ev-city')) document.querySelector('#ev-city').value = 'Córdoba';
+    if (document.querySelector('#ev-province')) document.querySelector('#ev-province').value = 'Córdoba';
+  });
+});
+
+document.querySelectorAll('[data-toggle-event]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const status = btn.closest('tr').querySelector('.status');
+    const deactivate = status.textContent === 'Activo';
+    status.textContent = deactivate ? 'Inactivo' : 'Activo';
+    status.classList.toggle('pending', deactivate);
+    btn.textContent = deactivate ? 'Reactivar' : 'Dar de baja';
+  });
+});
+
 document.querySelectorAll('[data-toggle-status]').forEach(button => button.addEventListener('click', () => {
   const status = button.closest('tr').querySelector('.status');
   const enable = status.textContent !== 'Habilitado';
@@ -72,7 +164,7 @@ document.querySelectorAll('[data-toggle-status]').forEach(button => button.addEv
   button.textContent = enable ? 'Deshabilitar' : 'Habilitar';
 }));
 
-// Etapa II: filtros de catálogo
+// Etapa II: filtros de catálogo con validación de rango <= 1 año
 const catalogFilters = document.querySelector('#catalog-filters');
 if (catalogFilters) {
   const cards = Array.from(document.querySelectorAll('#catalog-grid .event-card'));
@@ -85,6 +177,21 @@ if (catalogFilters) {
     const province = document.querySelector('#filter-province').value.trim().toLowerCase();
     const from = document.querySelector('#filter-from').value;
     const to = document.querySelector('#filter-to').value;
+
+    if (from && to) {
+      const diffDays = (new Date(to) - new Date(from)) / (1000 * 60 * 60 * 24);
+      if (diffDays < 0 || diffDays > 366) {
+        emptyMsg.textContent = diffDays < 0
+          ? 'La fecha "Desde" no puede ser posterior a "Hasta".'
+          : 'El intervalo de búsqueda no puede superar un año.';
+        emptyMsg.hidden = false;
+        cards.forEach(c => { c.hidden = true; });
+        countLabel.textContent = 'Rango de fechas inválido';
+        return;
+      }
+    }
+
+    emptyMsg.textContent = 'No encontramos eventos para los filtros seleccionados. Probá ampliar el rango de fechas o limpiar los filtros.';
     let visible = 0;
 
     cards.forEach(card => {
@@ -156,6 +263,13 @@ if (prefsForm) {
     sortRecommendations({ text: '', place: '', from: '', to: '', modality: '' });
     recMode.textContent = 'Criterio: Basado en tu historial';
     prefMessage.textContent = 'Preferencias eliminadas. Se restableció el orden por historial de compras.';
+  });
+
+  document.querySelector('#pref-no-history')?.addEventListener('click', () => {
+    prefsForm.reset();
+    sortRecommendations({ text: '', place: '', from: '', to: '', modality: '' });
+    recMode.textContent = 'Criterio: Próximos eventos disponibles';
+    prefMessage.textContent = 'Cliente sin historial ni preferencias: se muestran los próximos eventos disponibles.';
   });
 }
 
@@ -283,31 +397,42 @@ if (assistantForm) {
     input.value = '';
     usedQueries += 1;
 
-    const lower = text.toLowerCase();
-    if (lower.includes('rosario') || lower.includes('escena')) {
-      appendAssistantEvent('Encontré este evento en Rosario:', {
-        title: 'Escena abierta',
-        meta: '18 de junio · Rosario, Santa Fe',
-        place: 'Teatro del Encuentro',
-      });
-    } else if (lower.includes('buenos aires') || lower.includes('feria')) {
-      appendAssistantEvent('Encontré este evento en Buenos Aires:', {
-        title: 'Feria de ideas',
-        meta: '27 de junio · Buenos Aires, CABA',
-        place: 'Espacio La Estación',
-      });
-    } else {
-      appendAssistantEvent('Encontré este evento en el catálogo:', {
-        title: 'La ciudad suena',
-        meta: '12 de junio · Córdoba, Córdoba',
-        place: 'Centro Cultural del Puerto',
-      });
-    }
-    updateQuota();
+    const loading = document.createElement('div');
+    loading.className = 'chat-message chat-assistant';
+    loading.innerHTML = '<span class="chat-sender">Asistente</span><p>Consultando catálogo...</p>';
+    thread.appendChild(loading);
+    thread.scrollTop = thread.scrollHeight;
+
+    window.setTimeout(() => {
+      loading.remove();
+      const lower = text.toLowerCase();
+      if (currentRole === 'guest' && (lower.includes('recomend') || lower.includes('historial') || lower.includes('para mí') || lower.includes('para mi'))) {
+        appendAssistantEvent('Para recomendaciones personalizadas según tus preferencias o historial, iniciá sesión como cliente.', null);
+      } else if (lower.includes('rosario') || lower.includes('escena')) {
+        appendAssistantEvent('Encontré este evento en Rosario:', {
+          title: 'Escena abierta',
+          meta: '18 de junio · Rosario, Santa Fe',
+          place: 'Teatro del Encuentro',
+        });
+      } else if (lower.includes('buenos aires') || lower.includes('feria')) {
+        appendAssistantEvent('Encontré este evento en Buenos Aires:', {
+          title: 'Feria de ideas',
+          meta: '27 de junio · Buenos Aires, CABA',
+          place: 'Espacio La Estación',
+        });
+      } else {
+        appendAssistantEvent('Encontré este evento en el catálogo:', {
+          title: 'La ciudad suena',
+          meta: '12 de junio · Córdoba, Córdoba',
+          place: 'Centro Cultural del Puerto',
+        });
+      }
+      updateQuota();
+    }, 300);
   });
 }
 
-// Etapa II: selector de modo de visualización según rol logueado
+// Etapa II: selector de modo de visualización según rol logueado y vista #cuenta
 const roleSelect = document.querySelector('#demo-role');
 if (roleSelect) {
   const navItems = Array.from(document.querySelectorAll('header nav [data-roles]'));
@@ -325,6 +450,7 @@ if (roleSelect) {
     '#confirmacion': ['cliente'],
     '#preferencias': ['cliente'],
     '#entradas': ['cliente'],
+    '#cuenta': ['cliente', 'organizador', 'admin'],
     '#organizador': ['organizador'],
     '#editar': ['organizador'],
     '#admin': ['admin'],
@@ -335,6 +461,11 @@ if (roleSelect) {
     organizador: 'Organizador · Cuenta',
     admin: 'Admin · Cuenta',
   };
+  const accountDetails = {
+    cliente: { email: 'cliente@ejemplo.com', id: 'acc-7f2a-4c19-8b01', roles: ['cliente: activo'] },
+    organizador: { email: 'puerto@ejemplo.com', id: 'org-8812-4a01', roles: ['organizador: habilitado'] },
+    admin: { email: 'admin@ejemplo.com', id: 'adm-1001-9f30', roles: ['administrador: activo'] },
+  };
 
   function applyRoleView(role) {
     navItems.forEach(item => {
@@ -343,6 +474,15 @@ if (roleSelect) {
     });
     if (accountLink) {
       accountLink.innerHTML = `${accountLabels[role] || 'Ingresar'} <span aria-hidden="true">↗</span>`;
+      accountLink.setAttribute('href', role === 'guest' ? '#acceso' : '#cuenta');
+    }
+    const info = accountDetails[role];
+    if (info) {
+      document.querySelector('#account-email').textContent = info.email;
+      document.querySelector('#account-id').textContent = info.id;
+      document.querySelector('#account-roles').innerHTML = info.roles.map(r => `<span class="status">${r}</span>`).join('');
+      document.querySelector('#account-back').setAttribute('href', defaultHashByRole[role] || '#catalogo');
+      document.querySelector('#account-role-msg').textContent = '';
     }
     const currentHash = window.location.hash || '#catalogo';
     const allowedRolesForHash = screenByRole[currentHash];
@@ -351,6 +491,25 @@ if (roleSelect) {
     }
     document.dispatchEvent(new CustomEvent('demo-role-change', { detail: { role } }));
   }
+
+  document.querySelector('#logout-btn')?.addEventListener('click', () => {
+    roleSelect.value = 'guest';
+    applyRoleView('guest');
+    window.location.hash = '#catalogo';
+  });
+
+  document.querySelector('#request-role-btn')?.addEventListener('click', () => {
+    const rolesEl = document.querySelector('#account-roles');
+    const msgEl = document.querySelector('#account-role-msg');
+    if (roleSelect.value === 'cliente') {
+      if (!rolesEl.textContent.includes('organizador')) {
+        rolesEl.insertAdjacentHTML('beforeend', '<span class="status pending">organizador: pendiente</span>');
+      }
+      msgEl.textContent = 'Solicitud de rol organizador enviada (simulación). Queda pendiente de aprobación.';
+    } else {
+      msgEl.textContent = 'Solicitud de rol adicional registrada (simulación).';
+    }
+  });
 
   roleSelect.addEventListener('change', () => applyRoleView(roleSelect.value));
   applyRoleView(roleSelect.value);

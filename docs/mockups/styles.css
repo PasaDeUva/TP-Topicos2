@@ -64,3 +64,10 @@ h1,h2,h3,p{margin-top:0}h1{font-size:clamp(42px,5vw,65px);line-height:1;letter-s
 .demo-banner{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:10px 18px}
 .demo-role-switch{display:inline-flex;align-items:center;gap:8px;margin-bottom:0;font-size:12px;font-weight:700}
 .demo-role-switch select{width:auto;padding:4px 10px;font-size:12px;font-weight:600;border:1px solid #b6c8e5;border-radius:6px;background:#fff;color:var(--ink)}
+
+/* Correcciones ADR/OpenSpec: cuenta, acciones de tabla, errores de compra y estados de asientos */
+.role-pills{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.table-actions{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.demo-error-row{display:flex;flex-wrap:wrap;gap:14px;margin-top:14px;font-size:12px}
+.ticket-meta{font-size:12px;color:var(--muted);margin-top:8px!important}
+.seats button.seat-reserved{background:#fff3d9;color:#79561b;border-color:#e4c47a}
