@@ -1,9 +1,12 @@
 import json
 import uuid
+from datetime import datetime, timezone
 
 from httpx import AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from tests.conftest import evento_payload
+from app.models import Asiento, Evento, Modalidad, Sector
+from tests.conftest import TEST_OWNER_ID, evento_payload
 
 # ---------------------------------------------------------------------------
 # POST /eventos — Alta
@@ -506,5 +509,134 @@ async def test_metrics_endpoint_exposes_prometheus_metrics(client: AsyncClient, 
     first_record = json.loads(capsys.readouterr().out.strip().splitlines()[0])
     assert first_record["path"] == "/eventos"
     assert first_record["correlation_id"] == correlation_id
+
+
+async def test_crear_evento_conUbicacionEImagen_success(client: AsyncClient):
+    payload = evento_payload(
+        ciudad="Córdoba",
+        provincia="Córdoba",
+        imagen_url="https://example.com/evento.jpg",
+    )
+
+    response = await client.post("/eventos", json=payload)
+
+    assert response.status_code == 201
+    data = response.json()
+    assert data["ciudad"] == "Córdoba"
+    assert data["provincia"] == "Córdoba"
+    assert data["imagen_url"] == "https://example.com/evento.jpg"
+
+
+async def test_crear_evento_failsWhenCiudadFaltanteOEnBlanco(client: AsyncClient):
+    sin_ciudad = evento_payload()
+    del sin_ciudad["ciudad"]
+    res_missing = await client.post("/eventos", json=sin_ciudad)
+    res_blank = await client.post("/eventos", json=evento_payload(ciudad="   "))
+
+    assert res_missing.status_code == 400
+    assert res_missing.json() == {"detail": "invalid body"}
+    assert res_blank.status_code == 400
+    assert res_blank.json() == {"detail": "invalid body"}
+
+
+async def test_crear_evento_failsWhenProvinciaFaltanteOEnBlanco(client: AsyncClient):
+    sin_prov = evento_payload()
+    del sin_prov["provincia"]
+    res_missing = await client.post("/eventos", json=sin_prov)
+    res_blank = await client.post("/eventos", json=evento_payload(provincia=" "))
+
+    assert res_missing.status_code == 400
+    assert res_missing.json() == {"detail": "invalid body"}
+    assert res_blank.status_code == 400
+    assert res_blank.json() == {"detail": "invalid body"}
+
+
+async def test_crear_evento_failsWhenImagenUrlInvalida(client: AsyncClient):
+    res_scheme = await client.post(
+        "/eventos", json=evento_payload(imagen_url="ftp://example.com/img.png")
+    )
+    res_long = await client.post(
+        "/eventos",
+        json=evento_payload(imagen_url="https://example.com/" + ("a" * 490)),
+    )
+
+    assert res_scheme.status_code == 400
+    assert res_scheme.json() == {"detail": "invalid body"}
+    assert res_long.status_code == 400
+    assert res_long.json() == {"detail": "invalid body"}
+
+
+async def test_evento_legacySinUbicacion_consultaYEdicion(
+    client: AsyncClient, session: AsyncSession
+):
+    legacy = Evento(
+        owner_id=TEST_OWNER_ID,
+        nombre="Recital Legacy",
+        descripcion="Previo a ubicación",
+        venue="Teatro Viejo",
+        ciudad=None,
+        provincia=None,
+        imagen_url=None,
+        fecha=datetime(2027, 4, 10, 22, 0, tzinfo=timezone.utc),
+    )
+    mod = Modalidad(
+        nombre="General", tipo="general", precio=1000, cupo=50, evento=legacy
+    )
+    sec_mod = Modalidad(nombre="Platea", tipo="numerado", evento=legacy)
+    sec = Sector(nombre="A", precio=2000, modalidad=sec_mod)
+    Asiento(fila="1", numero=1, estado="libre", sector=sec)
+    session.add(legacy)
+    await session.commit()
+
+    detalle = await client.get(f"/eventos/{legacy.id}")
+    assert detalle.status_code == 200
+    assert detalle.json()["ciudad"] is None
+    assert detalle.json()["provincia"] is None
+
+    sin_ubicacion = {
+        "nombre": "Recital Legacy Editado",
+        "venue": "Teatro Viejo",
+        "fecha": "2027-04-10T22:00:00Z",
+        "modalidades": [
+            {
+                "id": str(mod.id),
+                "nombre": "General",
+                "tipo": "general",
+                "precio": "1200.00",
+                "cupo": 50,
+            }
+        ],
+    }
+    res_preserve = await client.put(f"/eventos/{legacy.id}", json=sin_ubicacion)
+    assert res_preserve.status_code == 200
+    assert res_preserve.json()["ciudad"] is None
+    assert res_preserve.json()["provincia"] is None
+
+    res_partial = await client.put(
+        f"/eventos/{legacy.id}", json={**sin_ubicacion, "ciudad": "Rosario"}
+    )
+    assert res_partial.status_code == 400
+    assert res_partial.json() == {"detail": "invalid body"}
+
+    res_complete = await client.put(
+        f"/eventos/{legacy.id}",
+        json={**sin_ubicacion, "ciudad": "Rosario", "provincia": "Santa Fe"},
+    )
+    assert res_complete.status_code == 200
+    assert res_complete.json()["ciudad"] == "Rosario"
+    assert res_complete.json()["provincia"] == "Santa Fe"
+
+
+async def test_editar_evento_failsWhenOmitenUbicacionExistente(client: AsyncClient):
+    created = await client.post("/eventos", json=evento_payload())
+    evento_id = created.json()["id"]
+    payload = evento_payload()
+    del payload["ciudad"]
+    del payload["provincia"]
+
+    response = await client.put(f"/eventos/{evento_id}", json=payload)
+
+    assert response.status_code == 400
+    assert response.json() == {"detail": "invalid body"}
 
 

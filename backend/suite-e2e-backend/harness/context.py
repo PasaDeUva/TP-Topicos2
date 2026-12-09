@@ -148,6 +148,8 @@ class E2EContext:
         return {
             "nombre": "Integration event",
             "venue": "Test venue",
+            "ciudad": "Córdoba",
+            "provincia": "Córdoba",
             "fecha": (datetime.now(timezone.utc) + timedelta(days=30)).isoformat(),
             "modalidades": [
                 {
