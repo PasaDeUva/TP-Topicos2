@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SessionCoordinator } from "../src/sessionCoordinator";
-import { IdentityError, login, logoutSession, readCsrf, refreshSession } from "../src/identity";
+import { SessionCoordinator } from "../src/session/sessionCoordinator";
+import { IdentityError, login, logoutSession, readCsrf, refreshSession } from "../src/api/identity";
 
-vi.mock("../src/identity", async (importOriginal) => ({ ...await importOriginal<typeof import("../src/identity")>(), login: vi.fn(), logoutSession: vi.fn(), readCsrf: vi.fn(), refreshSession: vi.fn() }));
+vi.mock("../src/api/identity", async (importOriginal) => ({ ...await importOriginal<typeof import("../src/api/identity")>(), login: vi.fn(), logoutSession: vi.fn(), readCsrf: vi.fn(), refreshSession: vi.fn() }));
 
 class FakeChannel {
   static channels: FakeChannel[] = [];

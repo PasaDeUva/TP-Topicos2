@@ -1,0 +1,68 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import Navbar from "../src/components/Navbar";
+import Footer from "../src/components/Footer";
+
+afterEach(() => {
+  cleanup();
+});
+
+describe("Navbar and Footer", () => {
+  it("shows visitor navigation and Ingresar link when unauthenticated", () => {
+    render(<Navbar isAuthenticated={false} account={null} currentHash="#catalogo" />);
+
+    expect(screen.getByRole("link", { name: "Ticket+, ir a eventos" }).getAttribute("href")).toBe("#catalogo");
+    expect(screen.getByRole("link", { name: "Eventos" }).getAttribute("href")).toBe("#catalogo");
+    expect(screen.getByRole("link", { name: "Eventos" }).getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("link", { name: /Ingresar/ }).getAttribute("href")).toBe("#acceso");
+    expect(screen.queryByRole("link", { name: "Recomendados" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Mis eventos" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Administración" })).toBeNull();
+  });
+
+  it("shows client links and account pill when authenticated as cliente", () => {
+    render(
+      <Navbar
+        isAuthenticated={true}
+        account={{ account_id: "1", email: "c@example.com", roles: [{ role: "cliente", status: "activo" }] }}
+        currentHash="#preferencias"
+      />,
+    );
+
+    expect(screen.getByRole("link", { name: "Eventos" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Recomendados" }).getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("link", { name: "Mis entradas" }).getAttribute("href")).toBe("#entradas");
+    expect(screen.getByRole("link", { name: /Cliente · Cuenta/ }).getAttribute("href")).toBe("#cuenta");
+    expect(screen.queryByRole("link", { name: "Mis eventos" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Administración" })).toBeNull();
+  });
+
+  it("shows organizer and admin links only when those roles are active", () => {
+    render(
+      <Navbar
+        isAuthenticated={true}
+        account={{
+          account_id: "2",
+          email: "multi@example.com",
+          roles: [
+            { role: "organizador", status: "habilitado" },
+            { role: "administrador", status: "activo" },
+          ],
+        }}
+        currentHash="#admin"
+      />,
+    );
+
+    expect(screen.getByRole("link", { name: "Mis eventos" }).getAttribute("href")).toBe("#organizador");
+    expect(screen.getByRole("link", { name: "Administración" }).getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("link", { name: /Admin · Cuenta/ })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Recomendados" })).toBeNull();
+  });
+
+  it("renders the footer with home brand link and tagline", () => {
+    render(<Footer />);
+    const brand = screen.getByRole("link", { name: "Ticket+, ir a inicio" });
+    expect(brand.getAttribute("href")).toBe("#catalogo");
+    expect(screen.getByText("Eventos y entradas en un solo lugar.")).toBeTruthy();
+  });
+});

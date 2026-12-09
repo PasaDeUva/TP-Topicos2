@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import AccountView from "./AccountView";
-import { IdentityError, register, type Role } from "./identity";
-import { SessionCoordinator, type CoordinatedSession } from "./sessionCoordinator";
+import Footer from "./components/Footer";
+import Navbar from "./components/Navbar";
+import AccountView from "./features/account/AccountView";
+import { IdentityError, register, type Account, type Role } from "./api/identity";
+import { SessionCoordinator, type CoordinatedSession } from "./session/sessionCoordinator";
 
 export default function App() {
   const [mode, setMode] = useState<"login" | "register">("login");
@@ -12,12 +14,15 @@ export default function App() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [session, setSession] = useState<CoordinatedSession | null>(null);
+  const [account, setAccount] = useState<Account | null>(null);
+  const [currentHash, setCurrentHash] = useState<string>(() => window.location.hash || "");
   const [restoring, setRestoring] = useState(true);
   const coordinator = useRef<SessionCoordinator | null>(null);
   const revision = useRef(0);
   const invalidateSession = useCallback(() => {
     revision.current += 1;
     setSession(null);
+    setAccount(null);
     setMessage("");
     setError("La sesión no es válida. Inicie sesión nuevamente.");
   }, []);
@@ -60,11 +65,18 @@ export default function App() {
     return () => { window.clearTimeout(timer); window.clearTimeout(expiryTimer); };
   }, [session, invalidateSession]);
 
+  useEffect(() => {
+    const onHashChange = () => setCurrentHash(window.location.hash || "");
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, []);
+
   async function signOut() {
     if (!session || !coordinator.current) return;
     const current = session;
     revision.current += 1;
     setSession(null);
+    setAccount(null);
     setEmail("");
     setPassword("");
     setBusy(true);
@@ -117,13 +129,24 @@ export default function App() {
     }
   }
 
+  function handleNavigate(hash: string) {
+    setCurrentHash(hash);
+    if (!session && hash === "#acceso") changeMode("login");
+    if (!session && hash === "#registro") changeMode("register");
+  }
+
   return (
-    <main className="app-shell">
-      <header className="app-header"><div className="brand"><span className="brand-mark" aria-hidden="true">T</span><span>Ticket+</span></div><span className="header-label">Acceso y cuenta</span></header>
-      <div className="page-layout">
+    <div className="app-shell">
+      <Navbar
+        isAuthenticated={Boolean(session)}
+        account={account}
+        currentHash={currentHash}
+        onNavigate={handleNavigate}
+      />
+      <main className="page-layout">
         <aside className="intro"><span className="intro-line" aria-hidden="true" /><h1>{session ? "Tu cuenta, en un solo lugar." : "Tu cuenta empieza acá."}</h1><p>{session ? "Consultá tus datos y administrá los roles asociados a tu cuenta." : "Ingresá para consultar tu cuenta y administrar tus roles."}</p><div className="intro-note"><strong>Acceso y cuenta</strong><span>Tu información y permisos disponibles, cuando los necesites.</span></div></aside>
         <section className="panel" aria-label="Acceso y cuenta">
-          {restoring ? <div className="state" role="status">Restaurando sesión...</div> : session ? <><AccountView token={session.access_token} onInvalidSession={invalidateSession} /><div className="panel-footer"><button className="button button-secondary" type="button" disabled={busy} onClick={() => void signOut()}>Cerrar sesión</button></div></> : <>
+          {restoring ? <div className="state" role="status">Restaurando sesión...</div> : session ? <><AccountView token={session.access_token} onInvalidSession={invalidateSession} onAccountChange={setAccount} /><div className="panel-footer"><button className="button button-secondary" type="button" disabled={busy} onClick={() => void signOut()}>Cerrar sesión</button></div></> : <>
             <div className="panel-heading"><h2>{mode === "login" ? "Iniciar sesión" : "Crear cuenta"}</h2><p>{mode === "login" ? "Ingresá tus datos para continuar." : "Completá tus datos para comenzar."}</p></div>
             {message && <p className="notice notice-success" role="status">{message}</p>}
             {error && <p className="notice notice-error" role="alert">{error}</p>}
@@ -136,7 +159,8 @@ export default function App() {
             <div className="panel-footer"><span>{mode === "login" ? "¿Todavía no tenés cuenta?" : "¿Ya tenés cuenta?"}</span><button className="button-link" type="button" disabled={busy} onClick={() => changeMode(mode === "login" ? "register" : "login")}>{mode === "login" ? "Crear cuenta" : "Volver al inicio de sesión"}</button></div>
           </>}
         </section>
-      </div>
-    </main>
+      </main>
+      <Footer onNavigate={handleNavigate} />
+    </div>
   );
 }
