@@ -122,11 +122,97 @@ def inventario_y_reservas(ctx: E2EContext):
     )
 
 
+def cache_redis_y_fallback(ctx: E2EContext):
+    ctx.ensure_users()
+    owner = ctx.state["organizer_tokens"]["access_token"]
+    ctx.compose("up", "-d", "--wait", "redis")
+
+    base_payload = {
+        **ctx.build_event_payload(),
+        "nombre": "Cache Mendoza",
+        "ciudad": "Mendoza",
+        "provincia": "Mendoza",
+    }
+    creado = ctx.request(
+        "events", "POST", "/eventos", base_payload, token=owner, expected=201
+    )
+
+    cat1 = ctx.request("events", "GET", "/eventos/catalogo?ciudad=Mendoza")
+    assert [e["nombre"] for e in cat1["eventos"]] == ["Cache Mendoza"]
+
+    keys_raw = (
+        ctx.compose(
+            "exec",
+            "-T",
+            "redis",
+            "redis-cli",
+            "KEYS",
+            "eventos:catalogo:v*",
+            capture=True,
+        )
+        or ""
+    )
+    keys = [k.strip() for k in keys_raw.splitlines() if k.strip()]
+    assert len(keys) >= 1
+    pttl_raw = (
+        ctx.compose("exec", "-T", "redis", "redis-cli", "PTTL", keys[0], capture=True)
+        or "0"
+    )
+    pttl = int(pttl_raw)
+    assert 0 < pttl <= 60000
+
+    cached_val = (
+        ctx.compose("exec", "-T", "redis", "redis-cli", "GET", keys[0], capture=True)
+        or ""
+    )
+    assert "Cache Mendoza" in cached_val
+    assert "cupo" not in cached_val
+    assert "precio" not in cached_val
+    assert "asientos" not in cached_val
+
+    ctx.request(
+        "events",
+        "PUT",
+        f"/eventos/{creado['id']}",
+        {**base_payload, "nombre": "Cache Mendoza Editado"},
+        token=owner,
+        expected=200,
+    )
+    version = int(
+        ctx.compose(
+            "exec",
+            "-T",
+            "redis",
+            "redis-cli",
+            "GET",
+            "eventos:catalogo:version",
+            capture=True,
+        )
+        or "0"
+    )
+    assert version >= 1
+    cat2 = ctx.request("events", "GET", "/eventos/catalogo?ciudad=Mendoza")
+    assert [e["nombre"] for e in cat2["eventos"]] == ["Cache Mendoza Editado"]
+
+    # Fallback ante caída de Redis: lecturas y escrituras siguen operando con PostgreSQL
+    ctx.compose("stop", "redis")
+    cat_fallback = ctx.request("events", "GET", "/eventos/catalogo?ciudad=Mendoza")
+    assert [e["nombre"] for e in cat_fallback["eventos"]] == ["Cache Mendoza Editado"]
+    baja = ctx.request(
+        "events", "DELETE", f"/eventos/{creado['id']}", token=owner, expected=200
+    )
+    assert baja["activo"] is False
+    cat_sin_baja = ctx.request("events", "GET", "/eventos/catalogo?ciudad=Mendoza")
+    assert cat_sin_baja["eventos"] == []
+    ctx.compose("start", "redis")
+
+
 SCENARIOS = [
     ("catalogo_publico", catalogo_publico),
     ("escritura_protegida", escritura_protegida),
     ("propiedad_y_baja_logica", propiedad_y_baja_logica),
     ("inventario_y_reservas", inventario_y_reservas),
+    ("cache_redis_y_fallback", cache_redis_y_fallback),
 ]
 
 if __name__ == "__main__":

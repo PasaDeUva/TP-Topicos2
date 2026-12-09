@@ -29,9 +29,9 @@ Eventos incorporará `ciudad` y `provincia` diferenciadas (`String(120)` nullabl
 
 ### Cache-aside en Eventos
 
-El [ADR-0017](../../../docs/adr/0017-cache-catalogo-redis.md) establece Redis compartido, TTL máximo de 60 segundos e invalidación después de confirmar creaciones, ediciones y bajas. La lectura en fallo de cache consulta directamente PostgreSQL; Redis no es fuente de verdad.
+El [ADR-0017](../../../docs/adr/0017-cache-catalogo-redis.md) establece Redis compartido (`redis:7-alpine` en `compose.yaml` sin publicar puerto al host ni `depends_on` bloqueante desde `events-service`, con `REDIS_URL`, `CATALOGO_CACHE_TTL_SECONDS` máximo 60 y `REDIS_SOCKET_TIMEOUT_SECONDS`), TTL máximo de 60 segundos e invalidación después de confirmar creaciones, ediciones y bajas. La lectura en fallo de cache consulta directamente PostgreSQL; Redis no es fuente de verdad.
 
-La implementación debe evitar que una lectura iniciada antes de una escritura confirmada vuelva a publicar en cache datos antiguos después de una invalidación exitosa. Una estrategia posible es validar de forma atómica una versión de generación al publicar. Si Redis o la invalidación fallan, el TTL debe acotar la antigüedad desde la lectura original, sin renovar entradas obsoletas por carreras. La implementación debe comprobar estos límites con pruebas concurrentes.
+Para evitar que una lectura iniciada antes de una escritura confirmada repueble datos obsoletos tras una invalidación exitosa, se mantiene `eventos:catalogo:version` incrementada (`INCR`) tras confirmar cada alta, edición o baja, y las entradas del catálogo se guardan bajo `eventos:catalogo:v{version}:{sha256_de_filtros}`. Un script Lua de lectura lee versión y valor atómicamente; al publicar, otro script Lua verifica que la versión vigente siga coincidiendo con la observada antes de consultar PostgreSQL y publica con `PSETEX` usando el TTL restante en milisegundos contado desde la lectura original (`<= 60s`), descartando la escritura si la versión cambió, el presupuesto expiró o Redis falló al iniciar la lectura. Ante fallos de Redis en lectura, escritura o invalidación, `events-service` responde desde PostgreSQL sin propagar errores ni bloquear escrituras.
 
 ### Base web compartida
 

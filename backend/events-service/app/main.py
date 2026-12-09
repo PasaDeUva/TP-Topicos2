@@ -1,15 +1,24 @@
 import json
 import time
 import uuid
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from prometheus_fastapi_instrumentator import Instrumentator
 
+from app.cache import close_default_cache
 from app.routers import router
 
-app = FastAPI(title="events-service")
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    yield
+    await close_default_cache()
+
+
+app = FastAPI(title="events-service", lifespan=lifespan)
 app.include_router(router)
 Instrumentator(excluded_handlers=[r"^/health$", r"^/metrics$"]).instrument(
     app

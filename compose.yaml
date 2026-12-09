@@ -43,6 +43,14 @@ services:
       timeout: 5s
       retries: 10
 
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   identity-dev-db:
     image: postgres:16-alpine
     environment:
@@ -124,6 +132,8 @@ services:
       IDENTITY_AUDIENCE: ${IDENTITY_JWT_AUDIENCE:-platform-local}
       IDENTITY_SERVICE_TOKEN: ${IDENTITY_EVENTS_SERVICE_TOKEN:-}
       IDENTITY_TIMEOUT_SECONDS: ${IDENTITY_TIMEOUT_SECONDS:-0.8}
+      REDIS_URL: ${EVENTS_REDIS_URL:-redis://redis:6379/0}
+      CATALOGO_CACHE_TTL_SECONDS: ${CATALOGO_CACHE_TTL_SECONDS:-60}
     ports:
       - "${EVENTS_SERVICE_HOST_PORT:-8001}:8000"
     volumes:

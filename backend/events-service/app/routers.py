@@ -8,6 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.cache import CatalogoCache, build_catalogo_cache_key, get_catalogo_cache
 from app.config import settings
 from app.database import get_session
 from app.identity import current_organizer
@@ -84,7 +85,7 @@ def _build_catalogo_conditions(
     provincia: str | None,
     fecha_desde: date | None,
     fecha_hasta: date | None,
-) -> list:
+) -> tuple[list, str | None, str | None]:
     ciudad_norm = _normalize_query_text(ciudad)
     provincia_norm = _normalize_query_text(provincia)
     if fecha_desde is not None and fecha_hasta is not None:
@@ -114,7 +115,33 @@ def _build_catalogo_conditions(
                 fecha_hasta + timedelta(days=1), time.min, tzinfo=ARGENTINA_TZ
             )
             conditions.append(Evento.fecha < hasta_excl)
-    return conditions
+    return conditions, ciudad_norm, provincia_norm
+
+
+async def _fetch_catalogo_pagina(
+    conditions: list,
+    pagina: int,
+    tamano_efectivo: int,
+    session: AsyncSession,
+) -> CatalogoPaginaOut:
+    total = await session.scalar(select(func.count(Evento.id)).where(*conditions)) or 0
+    total_paginas = math.ceil(total / tamano_efectivo) if total > 0 else 0
+    if total == 0 or pagina > total_paginas:
+        return CatalogoPaginaOut(eventos=[], pagina=pagina, total_paginas=total_paginas)
+
+    result = await session.execute(
+        select(Evento)
+        .where(*conditions)
+        .options(selectinload(Evento.modalidades))
+        .order_by(Evento.fecha.asc(), Evento.id.asc())
+        .offset((pagina - 1) * tamano_efectivo)
+        .limit(tamano_efectivo)
+    )
+    return CatalogoPaginaOut(
+        eventos=result.scalars().all(),
+        pagina=pagina,
+        total_paginas=total_paginas,
+    )
 
 
 @router.get("", response_model=list[EventoOut])
@@ -136,27 +163,27 @@ async def listar_catalogo(
     pagina: int = Query(default=1, ge=1),
     tamano: int = Query(default=DEFAULT_CATALOGO_TAMANO, ge=1),
     session: AsyncSession = Depends(get_session),
+    cache: CatalogoCache = Depends(get_catalogo_cache),
 ):
-    conditions = _build_catalogo_conditions(ciudad, provincia, fecha_desde, fecha_hasta)
-    tamano_efectivo = min(tamano, MAX_CATALOGO_TAMANO)
-    total = await session.scalar(select(func.count(Evento.id)).where(*conditions)) or 0
-    total_paginas = math.ceil(total / tamano_efectivo) if total > 0 else 0
-    if total == 0 or pagina > total_paginas:
-        return {"eventos": [], "pagina": pagina, "total_paginas": total_paginas}
-
-    result = await session.execute(
-        select(Evento)
-        .where(*conditions)
-        .options(selectinload(Evento.modalidades))
-        .order_by(Evento.fecha.asc(), Evento.id.asc())
-        .offset((pagina - 1) * tamano_efectivo)
-        .limit(tamano_efectivo)
+    conditions, ciudad_norm, provincia_norm = _build_catalogo_conditions(
+        ciudad, provincia, fecha_desde, fecha_hasta
     )
-    return {
-        "eventos": result.scalars().all(),
-        "pagina": pagina,
-        "total_paginas": total_paginas,
-    }
+    tamano_efectivo = min(tamano, MAX_CATALOGO_TAMANO)
+    cache_key = build_catalogo_cache_key(
+        ciudad_norm, provincia_norm, fecha_desde, fecha_hasta, pagina, tamano_efectivo
+    )
+    lookup = await cache.begin_read(cache_key)
+    if lookup is not None and lookup.payload is not None:
+        try:
+            return CatalogoPaginaOut.model_validate_json(lookup.payload)
+        except ValueError:
+            pass
+
+    catalogo = await _fetch_catalogo_pagina(
+        conditions, pagina, tamano_efectivo, session
+    )
+    await cache.publish(cache_key, lookup, catalogo.model_dump_json())
+    return catalogo
 
 
 @router.get("/{evento_id}", response_model=EventoOut)
@@ -179,6 +206,7 @@ async def crear_evento(
     payload: EventoIn,
     owner: uuid.UUID = Depends(current_organizer),
     session: AsyncSession = Depends(get_session),
+    cache: CatalogoCache = Depends(get_catalogo_cache),
 ):
     if payload.owner_id is not None and payload.owner_id != owner:
         raise HTTPException(status_code=403, detail="forbidden")
@@ -195,6 +223,7 @@ async def crear_evento(
     evento.modalidades = [_crear_modalidad(m) for m in payload.modalidades]
     session.add(evento)
     await session.commit()
+    await cache.invalidate()
     await session.refresh(evento, ["modalidades"])
     # Recargar con relaciones anidadas
     return await obtener_evento(evento.id, session)
@@ -206,6 +235,7 @@ async def editar_evento(
     payload: EventoUpdateIn,
     owner: uuid.UUID = Depends(current_organizer),
     session: AsyncSession = Depends(get_session),
+    cache: CatalogoCache = Depends(get_catalogo_cache),
 ):
     if payload.owner_id is not None and payload.owner_id != owner:
         raise HTTPException(status_code=403, detail="forbidden")
@@ -275,6 +305,7 @@ async def editar_evento(
 
     evento.modalidades = modalidades_actualizadas
     await session.commit()
+    await cache.invalidate()
     return await obtener_evento(evento.id, session)
 
 
@@ -283,6 +314,7 @@ async def eliminar_evento(
     evento_id: uuid.UUID,
     owner: uuid.UUID = Depends(current_organizer),
     session: AsyncSession = Depends(get_session),
+    cache: CatalogoCache = Depends(get_catalogo_cache),
 ):
     result = await session.execute(
         select(Evento)
@@ -295,6 +327,7 @@ async def eliminar_evento(
 
     evento.activo = False
     await session.commit()
+    await cache.invalidate()
     return evento
 
 
