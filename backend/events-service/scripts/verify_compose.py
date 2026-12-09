@@ -147,19 +147,19 @@ def cache_redis_y_fallback(ctx: E2EContext):
             "redis",
             "redis-cli",
             "KEYS",
-            "eventos:catalogo:v*",
+            "eventos:catalogo:v[0-9]*:*",
             capture=True,
         )
         or ""
     )
     keys = [k.strip() for k in keys_raw.splitlines() if k.strip()]
-    assert len(keys) >= 1
+    assert len(keys) >= 1, f"expected cached catalog keys, got {keys!r}"
     pttl_raw = (
         ctx.compose("exec", "-T", "redis", "redis-cli", "PTTL", keys[0], capture=True)
         or "0"
     )
     pttl = int(pttl_raw)
-    assert 0 < pttl <= 60000
+    assert 0 < pttl <= 60000, f"unexpected PTTL={pttl} for key={keys[0]}"
 
     cached_val = (
         ctx.compose("exec", "-T", "redis", "redis-cli", "GET", keys[0], capture=True)
