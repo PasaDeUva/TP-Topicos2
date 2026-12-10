@@ -14,11 +14,12 @@ vi.mock("../src/session/sessionCoordinator", () => ({
 }));
 
 beforeEach(() => {
+  window.location.hash = "#cuenta";
   mocks.restore.mockResolvedValue({ access_token: "access-secret", csrf_token: "csrf-secret", expires_in: 600, generation: "one" });
   mocks.signOut.mockResolvedValue(undefined);
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ account_id: "123", email: "user@example.com", roles: [] }) }));
 });
-afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); window.location.hash = ""; vi.clearAllMocks(); vi.unstubAllGlobals(); });
 
 describe("session interface", () => {
   it("returns to login when Identity rejects an earlier access token", async () => {

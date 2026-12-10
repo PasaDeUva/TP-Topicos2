@@ -59,6 +59,11 @@ describe("Navbar and Footer", () => {
     expect(screen.queryByRole("link", { name: "Recomendados" })).toBeNull();
   });
 
+  it("marks Eventos as active when hash is empty (default home)", () => {
+    render(<Navbar isAuthenticated={false} account={null} currentHash="" />);
+    expect(screen.getByRole("link", { name: "Eventos" }).getAttribute("aria-current")).toBe("page");
+  });
+
   it("renders the footer with home brand link and tagline", () => {
     render(<Footer />);
     const brand = screen.getByRole("link", { name: "Ticket+, ir a inicio" });

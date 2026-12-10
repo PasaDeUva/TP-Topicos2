@@ -13,12 +13,14 @@ vi.mock("../src/session/sessionCoordinator", async () => {
 });
 
 async function renderApp() {
+  window.location.hash = "#acceso";
   render(<App />);
   await screen.findByRole("button", { name: "Ingresar" });
 }
 
 afterEach(() => {
   cleanup();
+  window.location.hash = "";
   vi.unstubAllGlobals();
 });
 

@@ -13,7 +13,7 @@ test("restores an existing browser session after the Identity upgrade", async ({
   const email = `${randomUUID()}@example.com`;
   const registered = await request.post(`${base}/auth/register`, { data: { email, password: "password123", role: "cliente" } });
   expect(registered.status()).toBe(201);
-  await page.goto(base);
+  await page.goto(`${base}/#acceso`);
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Contraseña").fill("password123");
   const login = page.waitForResponse((response) => response.url().endsWith("/auth/web/login") && response.request().method() === "POST");
@@ -25,6 +25,6 @@ test("restores an existing browser session after the Identity upgrade", async ({
   await page.reload();
   await expect(page.getByText(`Email: ${email}`)).toBeVisible();
   const second = await context.newPage();
-  await second.goto(base);
+  await second.goto(`${base}/#cuenta`);
   await expect(second.getByText(`Email: ${email}`)).toBeVisible();
 });
