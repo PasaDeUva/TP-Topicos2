@@ -17,18 +17,6 @@ type Props = {
 
 type AvailabilityMap = Record<string, number | null>;
 
-function countFreeSeats(detail: EventoDetalle, modalidadId: string): number | null {
-  const mod = detail.modalidades.find((item) => item.id === modalidadId);
-  if (!mod || mod.tipo !== "numerado") return null;
-  let free = 0;
-  for (const sector of mod.sectores) {
-    for (const asiento of sector.asientos) {
-      if (asiento.estado === "libre") free += 1;
-    }
-  }
-  return free;
-}
-
 export default function EventDetailView({
   eventoId,
   isAuthenticated,
@@ -73,13 +61,13 @@ export default function EventDetailView({
       if (controller.signal.aborted) return;
 
       const availMap: AvailabilityMap = Object.fromEntries(entries);
-      const needsSeatRefresh = initialDetail.modalidades.some((mod) => {
-        if (mod.tipo !== "numerado") return false;
-        const live = availMap[mod.id];
-        return live !== null && live !== countFreeSeats(initialDetail, mod.id);
-      });
+      // En numeradas /disponibilidad ejecuta limpieza de reservas vencidas; reconsultamos
+      // siempre el detalle para evitar mapas obsoletos aunque el total de libres no cambie.
+      const hasNumberedModality = initialDetail.modalidades.some(
+        (mod) => mod.tipo === "numerado",
+      );
 
-      const finalDetail = needsSeatRefresh
+      const finalDetail = hasNumberedModality
         ? await getEventoDetalle(eventoId, controller.signal)
         : initialDetail;
       if (controller.signal.aborted) return;
@@ -282,7 +270,7 @@ export default function EventDetailView({
                       {sector.asientos.map((asiento) => {
                         const code = `${asiento.fila}${asiento.numero}`;
                         const isFree = asiento.estado === "libre";
-                        const isSelected = selectedAsientoId === asiento.id;
+                        const isSelected = isFree && selectedAsientoId === asiento.id;
                         return (
                           <button
                             key={asiento.id}

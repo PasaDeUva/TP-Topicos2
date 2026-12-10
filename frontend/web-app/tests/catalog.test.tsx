@@ -352,4 +352,112 @@ describe("public catalog, detail and protected navigation", () => {
     expect(screen.getByRole("link", { name: "Recomendados" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Mis entradas" })).toBeTruthy();
   });
+
+  it("refreshes numbered seat map even when total disponibles count stays unchanged", async () => {
+    window.location.hash = "#eventos/ev-1";
+    let detailCall = 0;
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url === "/eventos/ev-1") {
+        detailCall += 1;
+        if (detailCall === 1) return { ok: true, json: async () => DETAIL_RESPONSE };
+        return {
+          ok: true,
+          json: async () => ({
+            ...DETAIL_RESPONSE,
+            modalidades: [
+              DETAIL_RESPONSE.modalidades[0],
+              {
+                ...DETAIL_RESPONSE.modalidades[1],
+                sectores: [
+                  {
+                    ...DETAIL_RESPONSE.modalidades[1].sectores[0],
+                    asientos: [
+                      { id: "s-1", fila: "A", numero: 1, estado: "vendido" },
+                      { id: "s-2", fila: "A", numero: 2, estado: "libre" },
+                      { id: "s-3", fila: "A", numero: 3, estado: "vendido" },
+                    ],
+                  },
+                ],
+              },
+            ],
+          }),
+        };
+      }
+      if (url === "/eventos/ev-1/modalidades/m-gen/disponibilidad") {
+        return { ok: true, json: async () => ({ disponibles: 17 }) };
+      }
+      if (url === "/eventos/ev-1/modalidades/m-num/disponibilidad") {
+        return { ok: true, json: async () => ({ disponibles: 1 }) };
+      }
+      return { ok: false, status: 404, json: async () => ({}) };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const user = userEvent.setup();
+
+    render(<App />);
+
+    expect(await screen.findByText("Disponibles ahora (General): 17")).toBeTruthy();
+    await user.click(screen.getByLabelText(/Platea/));
+    expect(screen.getByRole("button", { name: "Asiento A1 vendido" })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: "Asiento A2 libre" })).toHaveProperty("disabled", false);
+    expect(detailCall).toBe(2);
+  });
+
+  it("replaces protected history entry on redirect to #acceso so Back returns cleanly and login keeps destination", async () => {
+    window.history.replaceState(null, "", "/#catalogo");
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url === "/auth/me") {
+        return {
+          ok: true,
+          json: async () => ({
+            account_id: "c1",
+            email: "cliente@example.com",
+            roles: [{ role: "cliente", status: "activo" }],
+          }),
+        };
+      }
+      return { ok: true, json: async () => CATALOG_RESPONSE };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    mocks.signIn.mockResolvedValue({
+      access_token: "token-c1",
+      csrf_token: "csrf-1",
+      expires_in: 600,
+      generation: "g4",
+    });
+
+    const user = userEvent.setup();
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "La ciudad suena" })).toBeTruthy();
+
+    const replaceSpy = vi.spyOn(window.history, "replaceState");
+    const historyLengthBefore = window.history.length;
+
+    window.history.pushState(null, "", "/#cuenta");
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+
+    expect(await screen.findByRole("heading", { name: "Iniciar sesión" })).toBeTruthy();
+    expect(window.location.hash).toBe("#acceso");
+    expect(replaceSpy).toHaveBeenCalledWith(null, "", "/#acceso");
+    expect(window.history.length).toBe(historyLengthBefore + 1);
+
+    // Simula pulsar Atrás desde #acceso: vuelve a #catalogo sin quedar atrapado en #cuenta
+    window.history.back();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(await screen.findByRole("heading", { name: "La ciudad suena" })).toBeTruthy();
+    expect(window.location.hash).toBe("#catalogo");
+
+    // Reintenta ir a #cuenta sin sesión y luego inicia sesión: debe respetar el destino guardado
+    window.history.pushState(null, "", "/#cuenta");
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    expect(await screen.findByRole("heading", { name: "Iniciar sesión" })).toBeTruthy();
+
+    await user.type(screen.getByLabelText("Email"), "cliente@example.com");
+    await user.type(screen.getByLabelText("Contraseña"), "password123");
+    await user.click(screen.getByRole("button", { name: "Ingresar" }));
+
+    expect(await screen.findByText("Email: cliente@example.com")).toBeTruthy();
+    expect(window.location.hash).toBe("#cuenta");
+    replaceSpy.mockRestore();
+  });
 });

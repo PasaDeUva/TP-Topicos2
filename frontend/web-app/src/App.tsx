@@ -61,6 +61,14 @@ export default function App() {
     }
   }, []);
 
+  const replaceRoute = useCallback((hash: string) => {
+    setCurrentHash(hash);
+    if (window.location.hash !== hash) {
+      const nextUrl = `${window.location.pathname}${window.location.search}${hash}`;
+      window.history.replaceState(null, "", nextUrl);
+    }
+  }, []);
+
   const invalidateSession = useCallback(() => {
     revision.current += 1;
     setSession(null);
@@ -72,9 +80,9 @@ export default function App() {
     if (isProtectedRoute(activeRoute)) {
       setPendingReturnHash((current) => current ?? canonicalHash(activeRoute));
       setMode("login");
-      navigate("#acceso");
+      replaceRoute("#acceso");
     }
-  }, [navigate]);
+  }, [replaceRoute]);
 
   useEffect(() => {
     let active = true;
@@ -96,7 +104,7 @@ export default function App() {
             const target = pendingReturnRef.current ?? "#cuenta";
             setPendingReturnHash(null);
             setPendingNotice("");
-            navigate(target);
+            replaceRoute(target);
           }
           return;
         }
@@ -105,7 +113,7 @@ export default function App() {
           setPendingReturnHash((current) => current ?? canonicalHash(activeRoute));
           setPendingNotice((current) => current || protectedRouteNotice(activeRoute));
           setMode("login");
-          navigate("#acceso");
+          replaceRoute("#acceso");
         }
       })
       .catch((cause: unknown) => {
@@ -118,7 +126,7 @@ export default function App() {
           setPendingReturnHash((current) => current ?? canonicalHash(activeRoute));
           setPendingNotice((current) => current || protectedRouteNotice(activeRoute));
           setMode("login");
-          navigate("#acceso");
+          replaceRoute("#acceso");
         }
       })
       .finally(() => {
@@ -129,7 +137,7 @@ export default function App() {
       coordinator.current = null;
       instance?.close();
     };
-  }, [invalidateSession, navigate]);
+  }, [invalidateSession, replaceRoute]);
 
   useEffect(() => {
     if (!session) return;
@@ -163,15 +171,19 @@ export default function App() {
         setPendingReturnHash((current) => current ?? canonicalHash(parsed));
         setPendingNotice((current) => current || protectedRouteNotice(parsed));
         setMode("login");
-        navigate("#acceso");
+        replaceRoute("#acceso");
         return;
       }
       if (!restoringRef.current && sessionRef.current && parsed.kind === "acceso") {
         const target = pendingReturnRef.current ?? "#cuenta";
         setPendingReturnHash(null);
         setPendingNotice("");
-        navigate(target);
+        replaceRoute(target);
         return;
+      }
+      if (parsed.kind !== "acceso") {
+        setPendingReturnHash(null);
+        setPendingNotice("");
       }
       setCurrentHash(nextHash);
       if (parsed.kind === "acceso") {
@@ -180,7 +192,7 @@ export default function App() {
     };
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
-  }, [navigate]);
+  }, [replaceRoute]);
 
   const route = parseRoute(currentHash);
 
@@ -216,7 +228,7 @@ export default function App() {
     try {
       await coordinator.current.signOut(current.generation);
       setMessage("Sesión cerrada.");
-      navigate("#acceso");
+      replaceRoute("#acceso");
     } catch {
       setError("No se pudo confirmar el cierre. Inicie sesión nuevamente.");
     } finally {
@@ -269,7 +281,7 @@ export default function App() {
           setPendingReturnHash(null);
           setPendingNotice("");
           setSession(result);
-          navigate(target);
+          replaceRoute(target);
         }
       }
     } catch (cause) {
@@ -294,12 +306,20 @@ export default function App() {
       setPendingReturnHash(target);
       setPendingNotice(protectedRouteNotice(targetRoute));
       changeMode("login");
-      navigate("#acceso");
+      if (window.location.hash === target) {
+        replaceRoute("#acceso");
+      } else {
+        navigate("#acceso");
+      }
       return;
     }
     if (!session && targetRoute.kind === "acceso") {
+      setPendingReturnHash(null);
       setPendingNotice("");
       changeMode(targetRoute.mode);
+    } else if (targetRoute.kind !== "acceso") {
+      setPendingReturnHash(null);
+      setPendingNotice("");
     }
     if (session && targetRoute.kind === "acceso") {
       navigate("#cuenta");
