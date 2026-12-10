@@ -552,18 +552,18 @@ async def test_crear_evento_failsWhenProvinciaFaltanteOEnBlanco(client: AsyncCli
 
 
 async def test_crear_evento_failsWhenImagenUrlInvalida(client: AsyncClient):
-    res_scheme = await client.post(
-        "/eventos", json=evento_payload(imagen_url="ftp://example.com/img.png")
-    )
-    res_long = await client.post(
-        "/eventos",
-        json=evento_payload(imagen_url="https://example.com/" + ("a" * 490)),
-    )
-
-    assert res_scheme.status_code == 400
-    assert res_scheme.json() == {"detail": "invalid body"}
-    assert res_long.status_code == 400
-    assert res_long.json() == {"detail": "invalid body"}
+    invalid_urls = [
+        "ftp://example.com/img.png",
+        "https://bad host/img.png",
+        "https://example.com:99999/img.png",
+        "https://example.com/" + ("a" * 490),
+    ]
+    for imagen_url in invalid_urls:
+        response = await client.post(
+            "/eventos", json=evento_payload(imagen_url=imagen_url)
+        )
+        assert response.status_code == 400
+        assert response.json() == {"detail": "invalid body"}
 
 
 async def test_evento_legacySinUbicacion_consultaYEdicion(

@@ -2,9 +2,9 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 from typing import Literal
-from urllib.parse import urlparse
+from pydantic import BaseModel, Field, HttpUrl, TypeAdapter, field_validator, model_validator
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+_HTTP_URL_ADAPTER = TypeAdapter(HttpUrl)
 
 
 def _strip_non_empty(value: str) -> str:
@@ -20,9 +20,7 @@ def _validate_imagen_url(value: str | None) -> str | None:
     cleaned = _strip_non_empty(value)
     if len(cleaned) > 500:
         raise ValueError("imagen_url exceeds 500 characters")
-    parsed = urlparse(cleaned)
-    if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
-        raise ValueError("imagen_url must use http or https scheme")
+    _HTTP_URL_ADAPTER.validate_python(cleaned)
     return cleaned
 
 
