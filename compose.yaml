@@ -20,6 +20,10 @@ services:
       context: ./frontend/web-app
     environment:
       VITE_IDENTITY_ORIGIN: ${VITE_IDENTITY_ORIGIN:-}
+      IDENTITY_PROXY_TARGET: ${IDENTITY_PROXY_TARGET:-}
+      EVENTS_PROXY_TARGET: ${EVENTS_PROXY_TARGET:-}
+      COMPRAS_PROXY_TARGET: ${COMPRAS_PROXY_TARGET:-}
+      ASSISTANT_PROXY_TARGET: ${ASSISTANT_PROXY_TARGET:-}
     ports:
       - "${WEB_APP_HOST_PORT:-5174}:5174"
     depends_on:

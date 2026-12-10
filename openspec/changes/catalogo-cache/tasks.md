@@ -3,9 +3,9 @@
 ## 0. Base web e integración compartida
 
 - [x] 0.1 Acordar los detalles pendientes del contrato de catálogo y disponibilidad; publicar ejemplos para habilitar desarrollo paralelo de los demás frentes.
-- [ ] 0.2 Preparar navegación por hash y sesión compartida con catálogo como inicio, preservando acceso y administración; verificar redirección de recorridos protegidos y regreso sin compra automática.
-- [ ] 0.3 Configurar el proxy de desarrollo para Eventos, Compras y asistente en el mismo origen; verificar el enrutamiento sin romper Identity.
-- [ ] 0.4 Incorporar vistas web funcionales de catálogo y detalle; verificar navegación, datos de Eventos y consulta de disponibilidad.
+- [x] 0.2 Preparar navegación por hash y sesión compartida con catálogo como inicio, preservando acceso y administración; verificar redirección de recorridos protegidos y regreso sin compra automática.
+- [x] 0.3 Configurar el proxy de desarrollo para Eventos, Compras y asistente en el mismo origen; verificar el enrutamiento sin romper Identity.
+- [x] 0.4 Incorporar vistas web funcionales de catálogo y detalle; verificar navegación, datos de Eventos y consulta de disponibilidad.
 
 ## 1. Catálogo descriptivo y cache
 

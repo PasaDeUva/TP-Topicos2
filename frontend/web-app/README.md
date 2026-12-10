@@ -1,6 +1,6 @@
-# Ticket+ — Cliente web de acceso y cuenta
+# Ticket+ — Cliente web
 
-La aplicación web de **Ticket+** permite registrar cuentas, iniciar sesión, consultar roles y solicitar el rol faltante. Compose conecta `/auth` y `/admin` con Identity mediante un proxy del mismo origen.
+La aplicación web de **Ticket+** integra el catálogo público (`#catalogo`), el detalle de evento con disponibilidad en vivo (`#eventos/:id`), acceso y registro (`#acceso`, `#registro`), vista de cuenta (`#cuenta`) y administración de organizadores (`#admin`). Compose conecta `/auth` y `/admin` con Identity, `/eventos` con Events y `/compras` y `/asistente` con Compras mediante el proxy del mismo origen en Vite.
 
 Una cuenta con rol administrador activo puede consultar los organizadores desde su cuenta y habilitar o deshabilitar cada rol. Si la operación no puede confirmarse, la interfaz consulta nuevamente el estado antes de mostrarlo. El acceso se comprueba también en Identity.
 
@@ -30,7 +30,13 @@ $env:IDENTITY_PROXY_TARGET = 'http://localhost:8002'
 npm --prefix frontend/web-app run dev
 ```
 
-`IDENTITY_PROXY_TARGET` configura el destino del proxy de Vite para `/auth` y `/admin`; sin la variable se usa `http://identity-service:8000`, adecuado dentro de Compose. Se lee del entorno del proceso al iniciar Vite, no se expone al navegador y no cambia `VITE_IDENTITY_ORIGIN`. Para la sesión web, Identity debe permitir el origen efectivo del frontend.
+`IDENTITY_PROXY_TARGET` configura el destino del proxy de Vite para `/auth` y `/admin` (`http://identity-service:8000` por defecto). Además:
+
+- `EVENTS_PROXY_TARGET` configura `/eventos` (`http://events-service:8000` por defecto).
+- `COMPRAS_PROXY_TARGET` configura `/compras` (`http://compras-service:8000` por defecto).
+- `ASSISTANT_PROXY_TARGET` configura `/asistente` (por defecto hereda `COMPRAS_PROXY_TARGET` según [ADR-0018](../../docs/adr/0018-asistente-conversacional.md)).
+
+Estas variables se leen del entorno del proceso al iniciar Vite, no se exponen al navegador y no cambian `VITE_IDENTITY_ORIGIN`. Para la sesión web, Identity debe permitir el origen efectivo del frontend.
 
 ### Identity en otro origen del mismo sitio
 

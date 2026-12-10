@@ -29,7 +29,7 @@ test("HTTPS cookie, CSRF, origins and credential confidentiality", async ({ page
     await new Promise((resolve) => server.listen(15443, "127.0.0.1", resolve));
     const origin = "https://localhost:15443";
     const email = `${randomUUID()}@example.com`;
-    await page.goto(origin);
+    await page.goto(`${origin}/#acceso`);
     await page.getByRole("button", { name: "Crear cuenta" }).click();
     await page.getByLabel("Email").fill(email);
     await page.getByLabel("Contraseña").fill("password123");

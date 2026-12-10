@@ -121,17 +121,23 @@ export default function Navbar({ isAuthenticated, account, currentHash, onNaviga
         <span>Ticket+</span>
       </a>
       <nav className="header-nav" aria-label="Navegación principal">
-        {navItems.map((item) => (
-          <a
-            key={item.href}
-            href={item.href}
-            aria-current={currentHash === item.href ? "page" : undefined}
-            onClick={() => onNavigate?.(item.href)}
-          >
-            <NavIcon kind={item.icon} />
-            <span>{item.label}</span>
-          </a>
-        ))}
+        {navItems.map((item) => {
+          const isCurrent =
+            currentHash === item.href ||
+            (item.href === "#catalogo" &&
+              (currentHash === "" || currentHash === "#" || currentHash === "#proximos"));
+          return (
+            <a
+              key={item.href}
+              href={item.href}
+              aria-current={isCurrent ? "page" : undefined}
+              onClick={() => onNavigate?.(item.href)}
+            >
+              <NavIcon kind={item.icon} />
+              <span>{item.label}</span>
+            </a>
+          );
+        })}
       </nav>
       <a
         className="account-pill"
