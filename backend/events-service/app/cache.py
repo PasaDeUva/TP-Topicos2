@@ -1,5 +1,6 @@
 import hashlib
 import json
+import logging
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -9,6 +10,8 @@ import redis.asyncio as redis_async
 from redis.exceptions import RedisError
 
 from app.config import settings
+
+logger = logging.getLogger(__name__)
 
 VERSION_KEY = "eventos:catalogo:version"
 KEY_PREFIX = "eventos:catalogo"
@@ -149,12 +152,18 @@ def get_catalogo_cache() -> CatalogoCache:
     if _default_cache is None:
         client = None
         if settings.redis_url:
-            client = redis_async.from_url(
-                settings.redis_url,
-                decode_responses=True,
-                socket_connect_timeout=settings.redis_socket_timeout_seconds,
-                socket_timeout=settings.redis_socket_timeout_seconds,
-            )
+            try:
+                client = redis_async.from_url(
+                    settings.redis_url,
+                    decode_responses=True,
+                    socket_connect_timeout=settings.redis_socket_timeout_seconds,
+                    socket_timeout=settings.redis_socket_timeout_seconds,
+                )
+            except (RedisError, ValueError, TypeError, OSError) as exc:
+                logger.warning(
+                    "Redis catalog cache disabled due to invalid REDIS_URL (%s)",
+                    type(exc).__name__,
+                )
         _default_cache = CatalogoCache(
             client=client, ttl_seconds=settings.catalogo_cache_ttl_seconds
         )

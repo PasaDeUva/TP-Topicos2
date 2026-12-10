@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 from collections.abc import Callable
 from unittest.mock import AsyncMock
 
@@ -8,7 +9,13 @@ from httpx import AsyncClient
 from redis.exceptions import ConnectionError as RedisConnectionError
 
 import app.routers as routers_module
-from app.cache import VERSION_KEY, CatalogoCache, get_catalogo_cache
+from app.cache import (
+    VERSION_KEY,
+    CatalogoCache,
+    close_default_cache,
+    get_catalogo_cache,
+)
+from app.config import settings
 from app.main import app
 from tests.conftest import evento_payload
 
@@ -351,3 +358,48 @@ async def test_cache_falloRedis_fallbackDBYSinRepoblarObsoletos(
     r_pub_fail = await client.get("/eventos/catalogo?ciudad=Neuquén")
     assert r_pub_fail.status_code == 200
     assert cache_spy.await_count == 1
+
+
+async def test_cache_redisUrlInvalida_desactivaCacheYSigueOperando(
+    client: AsyncClient, monkeypatch, caplog
+):
+    await close_default_cache()
+    monkeypatch.setattr(settings, "redis_url", "not-a-redis-url")
+    caplog.set_level(logging.WARNING, logger="app.cache")
+
+    try:
+        creado = await client.post(
+            "/eventos",
+            json=evento_payload(
+                nombre="Sin Redis Valido", ciudad="Rosario", provincia="Santa Fe"
+            ),
+        )
+        assert creado.status_code == 201
+        evento_id = creado.json()["id"]
+
+        catalogo = await client.get("/eventos/catalogo?ciudad=Rosario")
+        assert catalogo.status_code == 200
+        assert [e["nombre"] for e in catalogo.json()["eventos"]] == [
+            "Sin Redis Valido"
+        ]
+
+        editado = await client.put(
+            f"/eventos/{evento_id}",
+            json=evento_payload(
+                nombre="Sin Redis Editado", ciudad="Rosario", provincia="Santa Fe"
+            ),
+        )
+        assert editado.status_code == 200
+
+        eliminado = await client.delete(f"/eventos/{evento_id}")
+        assert eliminado.status_code == 200
+
+        catalogo_vacio = await client.get("/eventos/catalogo?ciudad=Rosario")
+        assert catalogo_vacio.status_code == 200
+        assert catalogo_vacio.json()["eventos"] == []
+
+        assert any(
+            "Redis catalog cache disabled" in rec.message for rec in caplog.records
+        )
+    finally:
+        await close_default_cache()
