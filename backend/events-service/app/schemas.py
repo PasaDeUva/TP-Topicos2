@@ -2,7 +2,15 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 from typing import Literal
-from pydantic import BaseModel, Field, HttpUrl, TypeAdapter, field_validator, model_validator
+
+from pydantic import (
+    BaseModel,
+    Field,
+    HttpUrl,
+    TypeAdapter,
+    field_validator,
+    model_validator,
+)
 
 _HTTP_URL_ADAPTER = TypeAdapter(HttpUrl)
 
