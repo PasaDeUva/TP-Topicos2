@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { getOrganizers, IdentityError, setOrganizerStatus, type Organizer, type OrganizerStatus } from "./identity";
+import { getOrganizers, IdentityError, setOrganizerStatus, type Organizer, type OrganizerStatus } from "../../api/identity";
 
 type Props = { token: string; onInvalidSession: () => void };
 

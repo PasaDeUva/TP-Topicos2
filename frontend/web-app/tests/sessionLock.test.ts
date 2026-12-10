@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SessionCoordinationUnavailable, withSessionLock } from "../src/sessionLock";
+import { SessionCoordinationUnavailable, withSessionLock } from "../src/session/sessionLock";
 
 afterEach(() => vi.unstubAllGlobals());
 

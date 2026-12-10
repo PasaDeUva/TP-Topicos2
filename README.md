@@ -1,6 +1,6 @@
-# TP-Topicos2
+# Ticket+ (`TP-Topicos2`)
 
-Plataforma web de venta y gestión de entradas para eventos basada en una arquitectura de microservicios. El proyecto se desarrolla con un enfoque **spec-driven**: primero se documenta el comportamiento esperado y después se implementa.
+**Ticket+** es una plataforma web de venta y gestión de entradas para eventos basada en una arquitectura de microservicios. El proyecto se desarrolla con un enfoque **spec-driven**: primero se documenta el comportamiento esperado y después se implementa.
 
 ---
 
