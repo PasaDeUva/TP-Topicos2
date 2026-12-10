@@ -1,7 +1,8 @@
+import math
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,14 +13,21 @@ from app.database import get_session
 from app.identity import current_organizer
 from app.models import Asiento, Evento, Modalidad, Reserva, Sector
 from app.schemas import (
+    CatalogoPaginaOut,
     ConfirmacionOut,
     DisponibilidadOut,
     EventoIn,
     EventoOut,
+    EventoUpdateIn,
     LiberacionOut,
     ReservaIn,
     ReservaOut,
 )
+
+ARGENTINA_TZ = timezone(timedelta(hours=-3))
+DEFAULT_CATALOGO_TAMANO = 20
+MAX_CATALOGO_TAMANO = 100
+MAX_CATALOGO_DIAS = 365
 
 router = APIRouter(prefix="/eventos", tags=["eventos"])
 
@@ -62,6 +70,53 @@ def _crear_modalidad(m) -> Modalidad:
     return mod
 
 
+def _normalize_query_text(value: str | None) -> str | None:
+    if value is None:
+        return None
+    cleaned = value.strip().lower()
+    if not cleaned:
+        raise HTTPException(status_code=400, detail="invalid query parameter")
+    return cleaned
+
+
+def _build_catalogo_conditions(
+    ciudad: str | None,
+    provincia: str | None,
+    fecha_desde: date | None,
+    fecha_hasta: date | None,
+) -> list:
+    ciudad_norm = _normalize_query_text(ciudad)
+    provincia_norm = _normalize_query_text(provincia)
+    if fecha_desde is not None and fecha_hasta is not None:
+        rango_invalido = (
+            fecha_desde > fecha_hasta
+            or (fecha_hasta - fecha_desde).days > MAX_CATALOGO_DIAS
+        )
+        if rango_invalido:
+            raise HTTPException(status_code=400, detail="invalid query parameter")
+
+    conditions = [Evento.activo.is_(True)]
+    if ciudad_norm is not None:
+        conditions.append(Evento.ciudad.is_not(None))
+        conditions.append(func.lower(func.trim(Evento.ciudad)) == ciudad_norm)
+    if provincia_norm is not None:
+        conditions.append(Evento.provincia.is_not(None))
+        conditions.append(func.lower(func.trim(Evento.provincia)) == provincia_norm)
+    if fecha_desde is not None:
+        desde_dt = datetime.combine(fecha_desde, time.min, tzinfo=ARGENTINA_TZ)
+        conditions.append(Evento.fecha >= desde_dt)
+    if fecha_hasta is not None:
+        if fecha_hasta == date.max:
+            hasta_max = datetime.combine(date.max, time.max, tzinfo=ARGENTINA_TZ)
+            conditions.append(Evento.fecha <= hasta_max)
+        else:
+            hasta_excl = datetime.combine(
+                fecha_hasta + timedelta(days=1), time.min, tzinfo=ARGENTINA_TZ
+            )
+            conditions.append(Evento.fecha < hasta_excl)
+    return conditions
+
+
 @router.get("", response_model=list[EventoOut])
 async def listar_eventos(session: AsyncSession = Depends(get_session)):
     result = await session.execute(
@@ -70,6 +125,38 @@ async def listar_eventos(session: AsyncSession = Depends(get_session)):
         .order_by(Evento.creado_en.asc())
     )
     return result.scalars().all()
+
+
+@router.get("/catalogo", response_model=CatalogoPaginaOut)
+async def listar_catalogo(
+    ciudad: str | None = None,
+    provincia: str | None = None,
+    fecha_desde: date | None = None,
+    fecha_hasta: date | None = None,
+    pagina: int = Query(default=1, ge=1),
+    tamano: int = Query(default=DEFAULT_CATALOGO_TAMANO, ge=1),
+    session: AsyncSession = Depends(get_session),
+):
+    conditions = _build_catalogo_conditions(ciudad, provincia, fecha_desde, fecha_hasta)
+    tamano_efectivo = min(tamano, MAX_CATALOGO_TAMANO)
+    total = await session.scalar(select(func.count(Evento.id)).where(*conditions)) or 0
+    total_paginas = math.ceil(total / tamano_efectivo) if total > 0 else 0
+    if total == 0 or pagina > total_paginas:
+        return {"eventos": [], "pagina": pagina, "total_paginas": total_paginas}
+
+    result = await session.execute(
+        select(Evento)
+        .where(*conditions)
+        .options(selectinload(Evento.modalidades))
+        .order_by(Evento.fecha.asc(), Evento.id.asc())
+        .offset((pagina - 1) * tamano_efectivo)
+        .limit(tamano_efectivo)
+    )
+    return {
+        "eventos": result.scalars().all(),
+        "pagina": pagina,
+        "total_paginas": total_paginas,
+    }
 
 
 @router.get("/{evento_id}", response_model=EventoOut)
@@ -100,6 +187,9 @@ async def crear_evento(
         nombre=payload.nombre,
         descripcion=payload.descripcion,
         venue=payload.venue,
+        ciudad=payload.ciudad,
+        provincia=payload.provincia,
+        imagen_url=payload.imagen_url,
         fecha=payload.fecha,
     )
     evento.modalidades = [_crear_modalidad(m) for m in payload.modalidades]
@@ -113,7 +203,7 @@ async def crear_evento(
 @router.put("/{evento_id}", response_model=EventoOut)
 async def editar_evento(
     evento_id: uuid.UUID,
-    payload: EventoIn,
+    payload: EventoUpdateIn,
     owner: uuid.UUID = Depends(current_organizer),
     session: AsyncSession = Depends(get_session),
 ):
@@ -127,6 +217,9 @@ async def editar_evento(
     evento = result.scalar_one_or_none()
     if evento is None or evento.owner_id != owner:
         raise HTTPException(status_code=404, detail="not found")
+    if payload.ciudad is None and payload.provincia is None:
+        if evento.ciudad is not None or evento.provincia is not None:
+            raise HTTPException(status_code=400, detail="invalid body")
 
     # Mapeo de modalidades existentes por ID
     existentes = {m.id: m for m in evento.modalidades}
@@ -156,6 +249,10 @@ async def editar_evento(
     evento.nombre = payload.nombre
     evento.descripcion = payload.descripcion
     evento.venue = payload.venue
+    if payload.ciudad is not None and payload.provincia is not None:
+        evento.ciudad = payload.ciudad
+        evento.provincia = payload.provincia
+    evento.imagen_url = payload.imagen_url
     evento.fecha = payload.fecha
 
     # Actualizar modalidades preservadas o agregar nuevas

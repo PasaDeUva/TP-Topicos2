@@ -108,6 +108,8 @@ def evento_payload(**overrides) -> dict:
         "owner_id": str(TEST_OWNER_ID),
         "nombre": "Festival de Test",
         "venue": "Estadio Monumental",
+        "ciudad": "Buenos Aires",
+        "provincia": "CABA",
         "fecha": "2027-03-15T20:00:00Z",
         "modalidades": [
             {

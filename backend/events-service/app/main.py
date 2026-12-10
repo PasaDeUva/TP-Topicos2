@@ -60,4 +60,8 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
             return JSONResponse(
                 status_code=400, content={"detail": "invalid path parameter"}
             )
+        if "query" in loc:
+            return JSONResponse(
+                status_code=400, content={"detail": "invalid query parameter"}
+            )
     return JSONResponse(status_code=400, content={"detail": "invalid body"})

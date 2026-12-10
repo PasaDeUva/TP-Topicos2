@@ -29,6 +29,19 @@ def catalogo_publico(ctx: E2EContext):
     assert any(item["id"] == event["id"] for item in listado)
     detalle = ctx.request("events", "GET", f"/eventos/{event['id']}")
     assert detalle["id"] == event["id"]
+    assert detalle["ciudad"] == "Córdoba"
+    assert detalle["provincia"] == "Córdoba"
+    catalogo = ctx.request(
+        "events", "GET", "/eventos/catalogo?ciudad=C%C3%B3rdoba&tamano=100"
+    )
+    assert any(
+        item["id"] == event["id"]
+        and item["venue"] == "Test venue"
+        and "cupo" not in item["modalidades"][0]
+        and "precio" not in item["modalidades"][0]
+        and "sectores" not in item["modalidades"][1]
+        for item in catalogo["eventos"]
+    )
     ctx.request("events", "GET", f"/eventos/{uuid.uuid4()}", expected=404)
 
 
@@ -61,6 +74,8 @@ def propiedad_y_baja_logica(ctx: E2EContext):
         "events", "DELETE", f"/eventos/{temporal['id']}", token=owner, expected=200
     )
     assert baja["activo"] is False
+    catalogo = ctx.request("events", "GET", "/eventos/catalogo?tamano=100")
+    assert all(item["id"] != temporal["id"] for item in catalogo["eventos"])
 
 
 def inventario_y_reservas(ctx: E2EContext):

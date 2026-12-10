@@ -35,15 +35,46 @@ El workflow de CI ejecuta el mismo verificador en el paso `Test Identity, Events
 
 | Método | Ruta | Descripción | Códigos HTTP |
 |---|---|---|---|
-| `GET` | `/eventos` | Lista todos los eventos (ordenados por fecha de creación) | `200` |
+| `GET` | `/eventos` | Lista todos los eventos con sus modalidades (incluye `activo=false`) | `200` |
+| `GET` | `/eventos/catalogo` | Catálogo descriptivo público paginado y filtrable sin cupos ni precios | `200`, `400` |
 | `GET` | `/eventos/{id}` | Obtiene el detalle de un evento por su UUID | `200`, `400` (UUID inválido), `404` |
-| `POST` | `/eventos` | Da de alta un nuevo evento con sus modalidades | `201`, `400`, `401`, `403`, `503` |
-| `PUT` | `/eventos/{id}` | Actualización completa con reemplazo de modalidades (preserva `id` y rechaza con 409 si la omitida tiene reservas) | `200`, `400`, `401`, `403`, `404`, `409`, `503` |
+| `POST` | `/eventos` | Da de alta un nuevo evento (`ciudad` y `provincia` obligatorias, `imagen_url` opcional) | `201`, `400`, `401`, `403`, `503` |
+| `PUT` | `/eventos/{id}` | Actualización completa con reemplazo de modalidades (preserva `id`, tolera legacy sin ubicación y rechaza con 409 si la omitida tiene reservas) | `200`, `400`, `401`, `403`, `404`, `409`, `503` |
 | `DELETE` | `/eventos/{id}` | Baja lógica del evento (`activo = false`) | `200`, `400`, `401`, `403`, `404`, `503` |
 | `GET` | `/eventos/{id}/modalidades/{mid}/disponibilidad` | Consulta la cantidad de entradas o asientos disponibles | `200` (`{"disponibles": int}`), `404` |
 | `POST` | `/eventos/{id}/modalidades/{mid}/reservas` | Crea una reserva temporal (soporta `Idempotency-Key` en headers) | `201` (`{"reserva_id": uuid}`), `200` (reintento idempotente), `400`, `404`, `409` |
 | `DELETE` | `/eventos/{id}/modalidades/{mid}/reservas/{reserva_id}` | Libera una reserva activa restituyendo el asiento a `libre` | `200` (`{"status": "liberada"}`), `404`, `409` |
 | `POST` | `/eventos/{id}/modalidades/{mid}/reservas/{reserva_id}/confirmar` | Confirma la venta de una reserva activa pasando el asiento a `vendido` | `200` (`{"status": "confirmada"}`), `404`, `409` |
+
+### Contrato de catálogo descriptivo (`GET /eventos/catalogo`)
+
+Parámetros opcionales e independientes:
+- `ciudad`, `provincia`: filtro case-insensitive exacto tras `trim` (no coincide con eventos previos sin ubicación). Si se envía en blanco responde `400`.
+- `fecha_desde`, `fecha_hasta`: formato `YYYY-MM-DD`, inclusivos en zona Argentina (`UTC-3`). El intervalo máximo es de 365 días (`fecha_desde > fecha_hasta` o > 365 días responde `400`).
+- `pagina` (`>= 1`, default `1`), `tamano` (`>= 1`, default `20`, acotado a `100`). Si `pagina > total_paginas` responde `200` con `eventos: []` y el `total_paginas` real.
+
+```json
+{
+  "eventos": [
+    {
+      "id": "550e8400-e29b-41d4-a716-446655440000",
+      "nombre": "La ciudad suena",
+      "descripcion": "Música en vivo",
+      "fecha": "2027-06-12T20:00:00-03:00",
+      "ciudad": "Córdoba",
+      "provincia": "Córdoba",
+      "venue": "Centro Cultural del Puerto",
+      "imagen_url": null,
+      "modalidades": [
+        {"id": "660e8400-e29b-41d4-a716-446655440001", "nombre": "General", "tipo": "general"},
+        {"id": "660e8400-e29b-41d4-a716-446655440002", "nombre": "Platea", "tipo": "numerado"}
+      ]
+    }
+  ],
+  "pagina": 1,
+  "total_paginas": 1
+}
+```
 
 ### Modelo de Inventario y Tarifas
 

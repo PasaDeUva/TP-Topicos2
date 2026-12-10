@@ -33,6 +33,9 @@ class Evento(Base):
     nombre: Mapped[str] = mapped_column(String(255), nullable=False)
     descripcion: Mapped[str | None] = mapped_column(Text, nullable=True)
     venue: Mapped[str] = mapped_column(String(255), nullable=False)
+    ciudad: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    provincia: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    imagen_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     fecha: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     activo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     creado_en: Mapped[datetime] = mapped_column(
