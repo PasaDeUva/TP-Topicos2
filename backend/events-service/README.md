@@ -86,6 +86,16 @@ Parámetros opcionales e independientes:
 
 - `DATABASE_URL`: URL de conexión asíncrona a la base de datos principal (`events_db`). Ejemplo: `postgresql+psycopg://events:events@events-db:5432/events_db`.
 - `TEST_DATABASE_URL`: URL de conexión a la base de datos exclusiva para tests (`events_test`). Ejemplo: `postgresql+psycopg://events:events@events-db:5432/events_test`.
+- `REDIS_URL`: URL opcional de Redis para el cache descriptivo de `GET /eventos/catalogo` (en Compose `redis://redis:6379/0`). Si se omite o Redis cae, consulta directamente PostgreSQL.
+- `CATALOGO_CACHE_TTL_SECONDS`: TTL máximo de respaldo del cache descriptivo en segundos (default y techo `60`).
+- `REDIS_SOCKET_TIMEOUT_SECONDS`: timeout de conexión/operación contra Redis en segundos (default `0.3`).
+
+### Estrategia de cache-aside en catálogo (`ADR-0017`)
+
+- **Qué se cachea:** únicamente la respuesta descriptiva pública paginada de `GET /eventos/catalogo` bajo claves `eventos:catalogo:v{version}:{sha256_de_filtros}`, con filtros de texto normalizados y `tamano` acotado a `100`.
+- **Exclusiones estrictas:** nunca almacena cupos, precios, estados de asientos, reservas ni datos personalizados o credenciales de cuenta; esos datos siempre se resuelven contra PostgreSQL.
+- **Invalidación y concurrencia:** cada alta (`POST`), edición (`PUT`) o baja (`DELETE`) confirmada incrementa atómicamente `eventos:catalogo:version` (`INCR`). Al publicar en Redis tras una lectura de DB, un script Lua verifica atómicamente que la versión vigente coincida con la observada antes de consultar PostgreSQL y fija el TTL restante en milisegundos (`PSETEX`) contado desde el inicio de la lectura original (máximo `60s`). Si la versión cambió, el tiempo se agotó o Redis falló al iniciar la lectura, descarta la escritura en cache para no repoblar datos obsoletos.
+- **Fallback sin bloqueo:** si Redis falla en lecturas, publicaciones o invalidaciones, `events-service` responde desde PostgreSQL sin propagar errores ni bloquear escrituras. Verificación real con Compose en `backend/events-service/scripts/verify_compose.py`.
 
 ## Ejecución local con Docker Compose
 
