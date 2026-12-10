@@ -104,5 +104,5 @@ El catálogo descriptivo SHALL permitir representar una URL opcional en `imagen_
 - **THEN** el catálogo devuelve `imagen_url: null` junto con sus demás datos y la interfaz puede mostrar una alternativa visual
 
 #### Scenario: URL de imagen inválida
-- **WHEN** un organizador envía `imagen_url` con un esquema distinto de `http` o `https` o superando 500 caracteres
+- **WHEN** un organizador envía `imagen_url` con un esquema distinto de `http` o `https`, host o puerto inválidos o superando 500 caracteres
 - **THEN** el sistema responde 400 Bad Request con cuerpo `{"detail": "invalid body"}`
