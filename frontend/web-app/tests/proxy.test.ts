@@ -30,7 +30,7 @@ afterEach(async () => {
   vi.unstubAllEnvs();
 });
 
-it("proxies identity, events, purchases and assistant to configured targets without breaking Identity", async () => {
+it("proxies identity, events, purchases, and assistant to configured targets", async () => {
   const identityTarget = await startUpstream("identity");
   const eventsTarget = await startUpstream("events");
   const comprasTarget = await startUpstream("compras");
@@ -42,7 +42,6 @@ it("proxies identity, events, purchases and assistant to configured targets with
   await vite.listen();
   const viteAddress = vite.httpServer?.address();
   if (!viteAddress || typeof viteAddress === "string") throw new Error("Vite address unavailable");
-
   const expectations: Array<[string, string]> = [
     ["/auth/me", "identity:/auth/me"],
     ["/admin/organizers", "identity:/admin/organizers"],
