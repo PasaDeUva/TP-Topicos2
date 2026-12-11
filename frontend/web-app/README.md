@@ -1,6 +1,6 @@
 # Ticket+ — Cliente web
 
-La aplicación web de **Ticket+** integra el catálogo público (`#catalogo`), el detalle de evento con disponibilidad en vivo (`#eventos/:id`), acceso y registro (`#acceso`, `#registro`), vista de cuenta (`#cuenta`) y administración de organizadores (`#admin`). Compose conecta `/auth` y `/admin` con Identity, `/eventos` con Events y `/compras` y `/asistente` con Compras mediante el proxy del mismo origen en Vite.
+La aplicación web de **Ticket+** integra el catálogo público (`#catalogo`), el detalle de evento con disponibilidad en vivo (`#eventos/:id`), acceso y registro (`#acceso`, `#registro`), vista de cuenta (`#cuenta`), gestión de eventos de organizador (`#organizador`, `#editar`, `#editar/:id`) y administración de organizadores (`#admin`). Compose conecta `/auth` y `/admin` con Identity, `/eventos` con Events y `/compras` y `/asistente` con Compras mediante el proxy del mismo origen en Vite.
 
 Una cuenta con rol administrador activo puede consultar los organizadores desde su cuenta y habilitar o deshabilitar cada rol. Si la operación no puede confirmarse, la interfaz consulta nuevamente el estado antes de mostrarlo. El acceso se comprueba también en Identity.
 
