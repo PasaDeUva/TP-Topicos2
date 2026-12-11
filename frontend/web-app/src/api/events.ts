@@ -64,6 +64,42 @@ export type Disponibilidad = {
   disponibles: number;
 };
 
+export type AsientoInput = {
+  fila: string;
+  numero: number;
+};
+
+export type SectorInput = {
+  nombre: string;
+  precio: string;
+  asientos: AsientoInput[];
+};
+
+export type ModalidadInput = {
+  id?: string;
+  nombre: string;
+  tipo: "general" | "numerado";
+  precio?: string | null;
+  cupo?: number | null;
+  sectores?: SectorInput[];
+};
+
+export type EventoInput = {
+  nombre: string;
+  descripcion?: string | null;
+  venue: string;
+  ciudad: string;
+  provincia: string;
+  imagen_url?: string | null;
+  fecha: string;
+  modalidades: ModalidadInput[];
+};
+
+export type EventoUpdateInput = Omit<EventoInput, "ciudad" | "provincia"> & {
+  ciudad?: string | null;
+  provincia?: string | null;
+};
+
 export type CatalogoFilters = {
   ciudad?: string;
   provincia?: string;
@@ -102,8 +138,8 @@ function eventsUrl(path: string): string {
   return `${url.origin}${path}`;
 }
 
-async function readEventsJson<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(eventsUrl(path), { signal });
+async function readEventsJson<T>(path: string, init: RequestInit): Promise<T> {
+  const response = await fetch(eventsUrl(path), init);
   if (!response.ok) {
     let detail: string | undefined;
     try {
@@ -115,6 +151,59 @@ async function readEventsJson<T>(path: string, signal?: AbortSignal): Promise<T>
     throw new EventsError(response.status, detail);
   }
   return response.json() as Promise<T>;
+}
+
+function authJsonInit(
+  method: "POST" | "PUT",
+  token: string,
+  payload: unknown,
+  signal?: AbortSignal,
+): RequestInit {
+  return {
+    method,
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+    signal,
+  };
+}
+
+export async function getEventos(signal?: AbortSignal): Promise<EventoDetalle[]> {
+  return readEventsJson<EventoDetalle[]>("/eventos", { signal });
+}
+
+export async function createEvento(
+  token: string,
+  payload: EventoInput,
+  signal?: AbortSignal,
+): Promise<EventoDetalle> {
+  return readEventsJson<EventoDetalle>("/eventos", authJsonInit("POST", token, payload, signal));
+}
+
+export async function updateEvento(
+  token: string,
+  eventoId: string,
+  payload: EventoUpdateInput,
+  signal?: AbortSignal,
+): Promise<EventoDetalle> {
+  return readEventsJson<EventoDetalle>(
+    `/eventos/${encodeURIComponent(eventoId)}`,
+    authJsonInit("PUT", token, payload, signal),
+  );
+}
+
+export async function deleteEvento(
+  token: string,
+  eventoId: string,
+  signal?: AbortSignal,
+): Promise<EventoDetalle> {
+  return readEventsJson<EventoDetalle>(`/eventos/${encodeURIComponent(eventoId)}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}` },
+    signal,
+  });
 }
 
 export async function getCatalogo(
@@ -134,7 +223,7 @@ export async function getCatalogo(
   const query = params.toString();
   return readEventsJson<CatalogoPagina>(
     query ? `/eventos/catalogo?${query}` : "/eventos/catalogo",
-    signal,
+    { signal },
   );
 }
 
@@ -142,7 +231,7 @@ export async function getEventoDetalle(
   eventoId: string,
   signal?: AbortSignal,
 ): Promise<EventoDetalle> {
-  return readEventsJson<EventoDetalle>(`/eventos/${encodeURIComponent(eventoId)}`, signal);
+  return readEventsJson<EventoDetalle>(`/eventos/${encodeURIComponent(eventoId)}`, { signal });
 }
 
 export async function getModalidadDisponibilidad(
@@ -152,6 +241,6 @@ export async function getModalidadDisponibilidad(
 ): Promise<Disponibilidad> {
   return readEventsJson<Disponibilidad>(
     `/eventos/${encodeURIComponent(eventoId)}/modalidades/${encodeURIComponent(modalidadId)}/disponibilidad`,
-    signal,
+    { signal },
   );
 }
