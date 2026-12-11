@@ -48,6 +48,38 @@ class EventsClient:
         response.raise_for_status()
         return response.json()
 
+    async def listar_catalogo(
+        self, filters: dict[str, str], correlation_id: str
+    ) -> dict:
+        """Busca eventos en el catálogo descriptivo público."""
+        try:
+            async with httpx.AsyncClient(
+                base_url=self._base_url,
+                timeout=self._timeout,
+                transport=self._transport,
+            ) as client:
+                response = await client.get(
+                    "/eventos/catalogo",
+                    params=filters,
+                    headers={"X-Correlation-Id": correlation_id},
+                )
+        except httpx.HTTPError as exc:
+            raise EventsServiceError("catalog unavailable") from exc
+
+        if response.status_code >= 500:
+            raise EventsServiceError(f"status {response.status_code}")
+        try:
+            response.raise_for_status()
+        except httpx.HTTPStatusError as exc:
+            raise EventsServiceError(f"status {response.status_code}") from exc
+        try:
+            data = response.json()
+        except ValueError as exc:
+            raise EventsServiceError("invalid catalog response") from exc
+        if not isinstance(data, dict) or not isinstance(data.get("eventos"), list):
+            raise EventsServiceError("invalid catalog response")
+        return data
+
     async def reservar_entrada(
         self,
         evento_id: uuid.UUID,

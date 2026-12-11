@@ -1,0 +1,18 @@
+{
+  "estado": "resultados",
+  "mensaje": "Encontré estos eventos. Revisá el detalle para consultar disponibilidad.",
+  "opciones": [],
+  "eventos": [
+    {
+      "id": "event-1",
+      "nombre": "Festival",
+      "descripcion": null,
+      "fecha": "2026-12-12T20:00:00-03:00",
+      "ciudad": "Córdoba",
+      "provincia": "Córdoba",
+      "lugar": "Plaza Central",
+      "imagen_url": null,
+      "modalidades": []
+    }
+  ]
+}

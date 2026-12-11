@@ -1,18 +1,21 @@
 services:
   backend-tests:
     build:
-      context: ./backend
-      dockerfile: Dockerfile.tests
+      context: .
+      dockerfile: backend/Dockerfile.tests
     environment:
       IDENTITY_TEST_DATABASE_URL: postgresql+psycopg://identity:identity@identity-dev-db:5432/identity_test
       TEST_DATABASE_URL: postgresql+psycopg://events:events@events-db:5432/events_test
       COMPRAS_TEST_DATABASE_URL: postgresql+psycopg://compras:compras@compras-db:5432/compras_test
+      ASSISTANT_REDIS_TEST_URL: redis://redis:6379/15
     depends_on:
       identity-test-db-init:
         condition: service_completed_successfully
       events-db:
         condition: service_healthy
       compras-db:
+        condition: service_healthy
+      redis:
         condition: service_healthy
 
   web-app:
@@ -49,6 +52,9 @@ services:
 
   redis:
     image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -171,6 +177,15 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://compras:compras@compras-db:5432/compras_db
       EVENTS_SERVICE_URL: http://events-service:8000
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:3b}
+      OLLAMA_TIMEOUT_SECONDS: ${OLLAMA_TIMEOUT_SECONDS:-60}
+      ASSISTANT_REDIS_URL: ${ASSISTANT_REDIS_URL:-redis://redis:6379/0}
+      ASSISTANT_CONVERSATION_TTL_SECONDS: ${ASSISTANT_CONVERSATION_TTL_SECONDS:-21600}
+      ASSISTANT_GUEST_DAILY_LIMIT: ${ASSISTANT_GUEST_DAILY_LIMIT:-3}
+      ASSISTANT_ACCOUNT_DAILY_LIMIT: ${ASSISTANT_ACCOUNT_DAILY_LIMIT:-30}
+      ASSISTANT_BURST_LIMIT: ${ASSISTANT_BURST_LIMIT:-10}
+      ASSISTANT_BURST_WINDOW_SECONDS: ${ASSISTANT_BURST_WINDOW_SECONDS:-60}
       APP_ENV: ${CONSUMER_ENV:-production}
       IDENTITY_ALLOW_LOCAL_HTTP: ${IDENTITY_ALLOW_LOCAL_HTTP:-false}
       IDENTITY_URL: ${IDENTITY_SERVICE_URL:-}
@@ -187,6 +202,8 @@ services:
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
     depends_on:
       compras-db:
+        condition: service_healthy
+      redis:
         condition: service_healthy
       events-service:
         condition: service_started
@@ -226,5 +243,6 @@ volumes:
   identity-dev-db-data:
   identity-private-keys:
   identity-public-keys:
+  redis-data:
   prometheus-data:
   grafana-data:
