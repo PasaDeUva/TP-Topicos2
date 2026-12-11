@@ -85,9 +85,13 @@ El sistema SHALL ofrecer `GET /eventos/catalogo` con parámetros opcionales `ciu
 - **WHEN** se solicita un intervalo mayor a 365 días, `fecha_desde > fecha_hasta`, `pagina < 1`, `tamano < 1` o filtros de texto vacíos
 - **THEN** el sistema responde 400 Bad Request sin consultar un intervalo más amplio
 
-#### Scenario: Límites de paginación
-- **WHEN** se omite `tamano` o se solicita un valor mayor a 100
-- **THEN** se usa 20 por defecto y nunca se devuelven más de 100 eventos por página
+#### Scenario: Tamaño de página por defecto al omitir tamano
+- **WHEN** se consulta `GET /eventos/catalogo` omitiendo el parámetro `tamano`
+- **THEN** el sistema utiliza un tamaño efectivo de 20 eventos por página
+
+#### Scenario: Tope máximo de tamaño de página
+- **WHEN** se consulta `GET /eventos/catalogo` solicitando un valor de `tamano` mayor a 100
+- **THEN** el sistema limita el tamaño efectivo a 100 eventos por página
 
 ### Requirement: Representación descriptiva del catálogo
 La consulta descriptiva SHALL incluir `id`, `nombre`, `descripcion` opcional, `fecha`, `ciudad`, `provincia`, `venue`, `imagen_url` opcional y `modalidades` (`id`, `nombre`, `tipo`). La respuesta SHALL incluir `eventos`, `pagina` y `total_paginas` y MUST NOT incluir cupos, precios ni estados de asientos.
