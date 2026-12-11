@@ -1,0 +1,40 @@
+# Spec Delta
+
+## ADDED Requirements
+
+### Requirement: Rutas protegidas de creación y edición (`#editar` y `#editar/:id`)
+El cliente web MUST reconocer `#editar` y `#editar/:id` como rutas protegidas de organización junto con `#organizador`, reemplazando la entrada protegida en el historial al redirigir hacia `#acceso` y conservando en memoria el destino post-login.
+
+#### Scenario: Acceso sin sesión a creación o edición de eventos
+- **WHEN** una persona sin sesión activa navega a `#organizador`, `#editar` o `#editar/:id`
+- **THEN** el cliente reemplaza la entrada protegida en el historial hacia `#acceso`, conserva en memoria la ruta solicitada y vuelve a ella al completar el inicio de sesión
+
+#### Scenario: Navegación hacia atrás después de una redirección protegida
+- **WHEN** una persona sin sesión es redirigida a `#acceso` desde una ruta protegida y pulsa el botón Atrás del navegador sin iniciar sesión
+- **THEN** el navegador retorna a la vista pública anterior sin reingresar en bucle a `#acceso` y descarta el destino pendiente
+
+### Requirement: Indicador activo en navegación durante edición de eventos
+El cliente web MUST mantener marcado como enlace actual (`aria-current="page"`) el ítem `Mis eventos` en la barra superior cuando el organizador navega en `#editar` o `#editar/:id`.
+
+#### Scenario: Organizador navegando en el editor de eventos
+- **WHEN** una persona autenticada con rol `organizador` habilitado accede a `#editar` o `#editar/:id`
+- **THEN** el enlace `Mis eventos` en la barra superior refleja el estado de página actual
+
+### Requirement: Verificación explícita por rol en vistas protegidas de gestión
+El cliente web MUST distinguir en `#organizador`, `#editar`, `#editar/:id` y `#admin` entre verificación de permisos en curso, fallo al consultar la cuenta y ausencia del rol requerido, sin mostrar acciones operativas ni quedar bloqueado en carga indefinida.
+
+#### Scenario: Estado transitorio mientras se verifican permisos
+- **WHEN** existe una sesión autenticada y la consulta vigente de cuenta aún está en curso
+- **THEN** `#organizador`, `#editar`, `#editar/:id` y `#admin` muestran estado de verificación sin exponer formularios ni falsos mensajes de rechazo
+
+#### Scenario: Fallo al verificar permisos de cuenta en rutas protegidas
+- **WHEN** existe sesión autenticada pero la consulta de cuenta falla por error de red o respuesta no `401` (como `503`)
+- **THEN** el cliente finaliza el estado de carga, informa que no se pudieron verificar los permisos con una acción de reintento (`Reintentar`) y mantiene ocultos los formularios de `#organizador`, `#editar`, `#editar/:id` y `#admin` hasta confirmar el rol
+
+#### Scenario: Cuenta sin rol organizador habilitado accede a organización
+- **WHEN** una cuenta autenticada sin rol `organizador` `habilitado` (incluyendo estado `pendiente` o `deshabilitado`) navega a `#organizador`, `#editar` o `#editar/:id`
+- **THEN** el cliente muestra un aviso indicando el requisito de organizador habilitado con enlaces seguros a `#cuenta` y `#catalogo`, sin renderizar alta, edición ni baja
+
+#### Scenario: Cuenta sin rol administrador activo accede a `#admin`
+- **WHEN** una cuenta autenticada sin rol `administrador` `activo` navega directamente a `#admin`
+- **THEN** el cliente informa que el acceso requiere rol administrador activo con enlaces a `#cuenta` y `#catalogo`, sin renderizar administración de organizadores
