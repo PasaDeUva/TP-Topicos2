@@ -52,7 +52,7 @@ El cliente web MUST permitir crear eventos desde `#editar` enviando `POST /event
 - **THEN** el cliente muestra el error en el formulario sin emitir `POST /eventos` y conserva los valores ingresados
 
 #### Scenario: Validación cliente de modalidades y asientos numerados
-- **WHEN** una modalidad general carece de `precio >= 0` o `cupo >= 0` entero, o un sector numerado tiene `fila` inválida (`1..10`), formato inválido, rango invertido o números de asiento duplicados
+- **WHEN** una modalidad general carece de `precio >= 0` o `cupo >= 0` entero, o una modalidad numerada contiene nombres de sector repetidos, `fila` inválida (`1..10`), formato inválido, rango invertido o números de asiento duplicados
 - **THEN** el cliente informa el error de validación antes de enviar la petición y conserva el borrador
 
 #### Scenario: Rechazo remoto o indisponibilidad al crear evento
@@ -72,7 +72,11 @@ El cliente web MUST precargar en `#editar/:id` el evento propio mediante `GET /e
 
 #### Scenario: Agregado o eliminación de modalidades y conflicto 409 por reservas
 - **WHEN** el organizador agrega una modalidad nueva (sin `id`), quita una sin historial o quita una con reservas previas y `PUT /eventos/{id}` responde `409 Conflict`
-- **THEN** las modalidades nuevas se envían completas y, ante `409 Conflict`, el cliente informa que la modalidad posee historial de reservas conservando el formulario editable sin perder cambios
+- **THEN** las modalidades nuevas validan unicidad de nombres de sector al enviarse completas y, ante `409 Conflict`, el cliente informa que la modalidad posee historial de reservas conservando el formulario editable sin perder cambios
+
+#### Scenario: Evento existente con nombres de sector duplicados en una modalidad numerada
+- **WHEN** el evento precargado en `#editar/:id` posee dos o más sectores con nombres repetidos dentro de una misma modalidad numerada
+- **THEN** el cliente advierte el conflicto de sectores duplicados y bloquea el envío de `PUT /eventos/{id}` para evitar sobrescrituras ambiguas de precios
 
 #### Scenario: Evento ajeno, inexistente o fallo de sesión en edición
 - **WHEN** `GET /eventos/{id}` o `PUT /eventos/{id}` devuelve `404` o corresponde a otro `owner_id`, o falla por `401`/`403`/`503`

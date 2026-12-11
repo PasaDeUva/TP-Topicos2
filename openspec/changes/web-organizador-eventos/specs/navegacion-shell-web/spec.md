@@ -21,11 +21,15 @@ El cliente web MUST mantener marcado como enlace actual (`aria-current="page"`) 
 - **THEN** el enlace `Mis eventos` en la barra superior refleja el estado de página actual
 
 ### Requirement: Verificación explícita por rol en vistas protegidas de gestión
-El cliente web MUST esperar la confirmación de roles antes de habilitar `#organizador`, `#editar`, `#editar/:id` y `#admin`, y MUST mostrar un aviso de permiso insuficiente sin acciones operativas cuando la cuenta no posea el rol habilitado o activo requerido.
+El cliente web MUST distinguir en `#organizador`, `#editar`, `#editar/:id` y `#admin` entre verificación de permisos en curso, fallo al consultar la cuenta y ausencia del rol requerido, sin mostrar acciones operativas ni quedar bloqueado en carga indefinida.
 
 #### Scenario: Estado transitorio mientras se verifican permisos
-- **WHEN** existe una sesión autenticada pero los roles de la cuenta todavía se están consultando
-- **THEN** las vistas `#organizador`, `#editar`, `#editar/:id` y `#admin` muestran un estado de verificación sin exponer formularios ni falsos mensajes de rechazo
+- **WHEN** existe una sesión autenticada y la consulta vigente de cuenta aún está en curso
+- **THEN** `#organizador`, `#editar`, `#editar/:id` y `#admin` muestran estado de verificación sin exponer formularios ni falsos mensajes de rechazo
+
+#### Scenario: Fallo al verificar permisos de cuenta en rutas protegidas
+- **WHEN** existe sesión autenticada pero la consulta de cuenta falla por error de red o respuesta no `401` (como `503`)
+- **THEN** el cliente finaliza el estado de carga, informa que no se pudieron verificar los permisos con una acción de reintento (`Reintentar`) y mantiene ocultos los formularios de `#organizador`, `#editar`, `#editar/:id` y `#admin` hasta confirmar el rol
 
 #### Scenario: Cuenta sin rol organizador habilitado accede a organización
 - **WHEN** una cuenta autenticada sin rol `organizador` `habilitado` (incluyendo estado `pendiente` o `deshabilitado`) navega a `#organizador`, `#editar` o `#editar/:id`
