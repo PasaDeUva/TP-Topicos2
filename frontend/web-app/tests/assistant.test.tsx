@@ -1,0 +1,167 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import AssistantChat from "../src/AssistantChat";
+import App from "../src/App";
+import initialRequest from "../../../contracts/assistant/initial-request.json";
+import resultsResponse from "../../../contracts/assistant/results-response.json";
+import weekendClarification from "../../../contracts/assistant/weekend-clarification-response.json";
+import weekendChoiceRequest from "../../../contracts/assistant/weekend-choice-request.json";
+
+vi.mock("../src/session/sessionCoordinator", async () => {
+  const identity = await import("../src/api/identity");
+  return {
+    SessionCoordinator: class {
+      restore() {
+        return Promise.reject(new identity.IdentityError(401));
+      }
+      close() {}
+    },
+  };
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  window.history.replaceState({}, "", "/");
+});
+
+describe("assistant chat", () => {
+  it("sends a message and renders an event from the catalog", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => resultsResponse,
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const user = userEvent.setup();
+    render(<AssistantChat accessToken="access-token" onInvalidSession={() => undefined} open onOpenChange={() => undefined} />);
+
+    await user.type(screen.getByLabelText("Escribí tu consulta"), initialRequest.mensaje);
+    await user.click(screen.getByRole("button", { name: "Enviar" }));
+
+    expect(await screen.findByRole("heading", { name: "Festival" })).toBeTruthy();
+    const detailLink = screen.getByRole("link", { name: "Ver detalle" });
+    expect(detailLink.getAttribute("href")).toBe("#eventos/event-1");
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/asistente/mensajes",
+      expect.objectContaining({
+        method: "POST",
+        credentials: "include",
+        headers: expect.objectContaining({ Authorization: "Bearer access-token" }),
+        body: JSON.stringify(initialRequest),
+      }),
+    );
+  });
+
+  it("continues an ambiguous weekend using the selected option", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          ...weekendClarification,
+          opciones: [weekendClarification.opciones[1]],
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          estado: "sin_resultados",
+          mensaje: "No encontré eventos con esos criterios.",
+          opciones: [],
+          eventos: [],
+        }),
+      });
+    vi.stubGlobal("fetch", fetchMock);
+    const user = userEvent.setup();
+    render(<AssistantChat onInvalidSession={() => undefined} open onOpenChange={() => undefined} />);
+
+    await user.type(screen.getByLabelText("Escribí tu consulta"), "Eventos este fin de semana");
+    await user.click(screen.getByRole("button", { name: "Enviar" }));
+    await user.click(await screen.findByRole("button", { name: "El siguiente (18/12–20/12)" }));
+
+    expect(await screen.findByText("No encontré eventos con esos criterios.")).toBeTruthy();
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual(weekendChoiceRequest);
+  });
+
+  it("renders a quota response and login link for visitors", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 429,
+        json: async () => ({
+          estado: "cuota_agotada",
+          mensaje: "Alcanzaste el límite diario.",
+          opciones: [],
+          eventos: [],
+          reinicia_en: "2026-12-11T00:00:00-03:00",
+        }),
+      }),
+    );
+    const user = userEvent.setup();
+    render(<AssistantChat onInvalidSession={() => undefined} open onOpenChange={() => undefined} />);
+
+    await user.type(screen.getByLabelText("Escribí tu consulta"), "Eventos en Rosario");
+    await user.click(screen.getByRole("button", { name: "Enviar" }));
+
+    expect(await screen.findByText("Alcanzaste el límite diario.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Iniciar sesión" }).getAttribute("href")).toBe(
+      "#acceso",
+    );
+  });
+
+  it("opens the assistant from the floating launcher", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(await screen.findByRole("button", { name: "Abrir asistente" }));
+
+    expect(await screen.findByRole("dialog", { name: "Asistente Ticket+" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Encontrá tu próximo evento." })).toBeTruthy();
+  });
+
+  it("opens from #asistente without replacing the current page", async () => {
+    render(<App />);
+
+    window.location.hash = "#asistente";
+
+    expect(await screen.findByRole("dialog", { name: "Asistente Ticket+" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Encontrá tu próximo evento." })).toBeTruthy();
+    expect(window.location.hash).toBe("#catalogo");
+  });
+
+  it("closes the floating assistant with Escape without leaving the current page", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(await screen.findByRole("button", { name: "Abrir asistente" }));
+    expect(await screen.findByRole("dialog", { name: "Asistente Ticket+" })).toBeTruthy();
+    await user.keyboard("{Escape}");
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Encontrá tu próximo evento." })).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Abrir asistente" }));
+    expect(window.location.hash).toBe("");
+  });
+
+  it("clears an authenticated session when the assistant returns 401", async () => {
+    const onInvalidSession = vi.fn();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 401,
+        json: async () => ({ detail: "invalid credentials" }),
+      }),
+    );
+    const user = userEvent.setup();
+    render(<AssistantChat accessToken="expired-token" onInvalidSession={onInvalidSession} open onOpenChange={() => undefined} />);
+
+    await user.type(screen.getByLabelText("Escribí tu consulta"), "Eventos en Rosario");
+    await user.click(screen.getByRole("button", { name: "Enviar" }));
+
+    expect(onInvalidSession).toHaveBeenCalledOnce();
+    expect((await screen.findByRole("alert")).textContent).toContain("La sesión venció");
+  });
+});
