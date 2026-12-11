@@ -373,8 +373,10 @@ export function buildEventoPayload(
     const sectoresPayload: SectorInput[] = [];
     for (const sector of mod.sectores) {
       const sectorNombre = sector.nombre.trim();
+      // Preserve exact sector names on existing modalities because PUT updates prices by exact name lookup.
+      const sectorPayloadNombre = mod.id ? sector.nombre : sectorNombre;
       const sectorPrecio = sector.precio.trim();
-      if (!sectorNombre || sectorNombre.length > 100) {
+      if (!sectorNombre || sectorPayloadNombre.length > 100) {
         return { ok: false, error: `Cada sector de "${modNombre}" debe tener nombre (hasta 100 caracteres).` };
       }
       const normName = normalizeSectorName(sectorNombre);
@@ -398,7 +400,7 @@ export function buildEventoPayload(
 
       if (mod.id && sector.lockedSeats && sector.lockedSeats.length > 0) {
         sectoresPayload.push({
-          nombre: sectorNombre,
+          nombre: sectorPayloadNombre,
           precio: sectorPrecio,
           asientos: sector.lockedSeats,
         });
@@ -410,7 +412,7 @@ export function buildEventoPayload(
         return { ok: false, error: `Sector "${sectorNombre}": ${parsedSeats.error}` };
       }
       sectoresPayload.push({
-        nombre: sectorNombre,
+        nombre: sectorPayloadNombre,
         precio: sectorPrecio,
         asientos: parsedSeats.asientos,
       });

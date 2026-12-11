@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import App from "../src/App";
 import {
   buildEventoPayload,
+  draftFromEventoDetalle,
   findInheritedDuplicateSectorModalities,
   hasDuplicateSectorNames,
   localDatetimeToIsoWithOffset,
@@ -192,6 +193,74 @@ describe("organizer eventForm helpers", () => {
     expect(buildEventoPayload(historicDraft, true, true).ok).toBe(false);
     historicDraft.ciudad = "Rosario";
     expect(buildEventoPayload(historicDraft, true, false).ok).toBe(false);
+
+    // Preserves exact original sector name (e.g. trailing space) on existing numbered modalities,
+    // while still normalizing duplicates and trimming newly created sectors.
+    const loadedDraft = draftFromEventoDetalle({
+      ...OWN_ACTIVE_EVENT,
+      modalidades: [
+        {
+          id: "m-space",
+          nombre: "Platea",
+          tipo: "numerado",
+          precio: null,
+          cupo: null,
+          sectores: [
+            {
+              id: "s-space",
+              nombre: "Platea ",
+              precio: "25000.00",
+              asientos: [{ id: "a-1", fila: "A", numero: 1, estado: "libre" }],
+            },
+          ],
+        },
+      ],
+    });
+    loadedDraft.modalidades[0].sectores[0].precio = "29500.00";
+    const builtExisting = buildEventoPayload(loadedDraft, true, true);
+    expect(builtExisting).toMatchObject({
+      ok: true,
+      payload: {
+        modalidades: [
+          {
+            id: "m-space",
+            sectores: [{ nombre: "Platea ", precio: "29500.00" }],
+          },
+        ],
+      },
+    });
+
+    const newModDraft: DraftEvento = {
+      ...loadedDraft,
+      modalidades: [
+        {
+          key: "m-new",
+          tipo: "numerado",
+          nombre: "VIP",
+          precio: "",
+          cupo: "",
+          sectores: [
+            { key: "s-new", nombre: " VIP ", precio: "35000", fila: "B", asientosRaw: "1" },
+          ],
+        },
+      ],
+    };
+    expect(buildEventoPayload(newModDraft, false, false)).toMatchObject({
+      ok: true,
+      payload: {
+        modalidades: [{ sectores: [{ nombre: "VIP", precio: "35000" }] }],
+      },
+    });
+
+    loadedDraft.modalidades[0].sectores.push({
+      key: "s-space-dup",
+      nombre: "platea",
+      precio: "30000.00",
+      fila: "B",
+      asientosRaw: "1",
+      lockedSeats: [{ fila: "B", numero: 1 }],
+    });
+    expect(buildEventoPayload(loadedDraft, true, true).ok).toBe(false);
   });
 });
 
@@ -546,5 +615,81 @@ describe("OrganizerEventsView (#organizador) and EventEditorView (#editar)", () 
     await revUser.click(screen.getByRole("button", { name: "Confirmar baja" }));
     expect(await screen.findByText("La sesión no es válida. Inicie sesión nuevamente.")).toBeTruthy();
     expect(window.location.hash).toBe("#acceso");
+  });
+
+  it("preserves trailing space in existing unique sector name on #editar/:id so PUT persists new price", async () => {
+    window.location.hash = "#editar/ev-space";
+    let storedEvent = {
+      ...OWN_ACTIVE_EVENT,
+      id: "ev-space",
+      nombre: "Show Sector Espacio",
+      modalidades: [
+        {
+          id: "m-space",
+          nombre: "Platea",
+          tipo: "numerado",
+          precio: null,
+          cupo: null,
+          sectores: [
+            {
+              id: "s-space",
+              nombre: "Platea ",
+              precio: "25000.00",
+              asientos: [{ id: "a-1", fila: "A", numero: 1, estado: "libre" }],
+            },
+          ],
+        },
+      ],
+    };
+
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/auth/me") return { ok: true, json: async () => ORG_ACCOUNT };
+      if (url === "/eventos/ev-space" && (!init?.method || init.method === "GET")) {
+        return { ok: true, json: async () => storedEvent };
+      }
+      if (url === "/eventos/ev-space" && init?.method === "PUT") {
+        const body = JSON.parse(String(init.body));
+        const sentSectors: Array<{ nombre: string; precio: string }> =
+          body.modalidades[0]?.sectores ?? [];
+        const sectorByExactName = new Map(sentSectors.map((s) => [s.nombre, s]));
+        storedEvent = {
+          ...storedEvent,
+          modalidades: storedEvent.modalidades.map((m) => ({
+            ...m,
+            sectores: m.sectores.map((sec) => ({
+              ...sec,
+              precio: sectorByExactName.get(sec.nombre)?.precio ?? sec.precio,
+            })),
+          })),
+        };
+        return { ok: true, json: async () => storedEvent };
+      }
+      if (url === "/eventos" && (!init?.method || init.method === "GET")) {
+        return { ok: true, json: async () => [storedEvent] };
+      }
+      return { ok: false, status: 404, json: async () => ({}) };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const user = userEvent.setup();
+
+    render(<App />);
+    const priceInput = (await screen.findByLabelText("Precio del sector")) as HTMLInputElement;
+    expect(priceInput.value).toBe("25000.00");
+
+    await user.clear(priceInput);
+    await user.type(priceInput, "29500.00");
+    await user.click(screen.getByRole("button", { name: /Guardar evento/ }));
+
+    expect(await screen.findByRole("heading", { name: "Mis eventos" })).toBeTruthy();
+    expect(screen.getByText("Evento actualizado correctamente.")).toBeTruthy();
+
+    const putCall = fetchMock.mock.calls.find(([, i]) => (i as RequestInit | undefined)?.method === "PUT");
+    const putBody = JSON.parse(String((putCall![1] as RequestInit).body));
+    expect(putBody.modalidades[0].sectores[0].nombre).toBe("Platea ");
+    expect(putBody.modalidades[0].sectores[0].precio).toBe("29500.00");
+
+    await user.click(screen.getByRole("link", { name: /Editar/ }));
+    const reloadedPrice = (await screen.findByLabelText("Precio del sector")) as HTMLInputElement;
+    expect(reloadedPrice.value).toBe("29500.00");
   });
 });
