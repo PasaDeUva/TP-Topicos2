@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import AssistantChat from "../src/AssistantChat";
 import App from "../src/App";
@@ -27,6 +27,33 @@ afterEach(() => {
 });
 
 describe("assistant chat", () => {
+  it("ignores a delayed visitor response after the user signs in", async () => {
+    let resolveVisitor!: (value: unknown) => void;
+    const delayedVisitor = new Promise((resolve) => { resolveVisitor = resolve; });
+    const fetchMock = vi.fn()
+      .mockReturnValueOnce(delayedVisitor)
+      .mockResolvedValueOnce({ ok: true, json: async () => resultsResponse });
+    vi.stubGlobal("fetch", fetchMock);
+    const user = userEvent.setup();
+    const props = { onInvalidSession: vi.fn(), open: true, onOpenChange: vi.fn() };
+    const view = render(<AssistantChat {...props} />);
+
+    await user.type(screen.getByLabelText("Escribí tu consulta"), "Eventos en Córdoba");
+    await user.click(screen.getByRole("button", { name: "Enviar" }));
+    view.rerender(<AssistantChat {...props} accessToken="account-token" />);
+
+    await act(async () => {
+      resolveVisitor({ ok: true, json: async () => weekendClarification });
+      await delayedVisitor;
+    });
+
+    expect(screen.queryByRole("button", { name: "El siguiente (18/12–20/12)" })).toBeNull();
+    await user.type(screen.getByLabelText("Escribí tu consulta"), "Eventos en Rosario");
+    await user.click(screen.getByRole("button", { name: "Enviar" }));
+    expect(await screen.findByRole("heading", { name: "Festival" })).toBeTruthy();
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ mensaje: "Eventos en Rosario" });
+  });
+
   it("sends a message and renders an event from the catalog", async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,

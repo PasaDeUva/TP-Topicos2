@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   AssistantRequestError,
   sendAssistantMessage,
@@ -41,14 +41,17 @@ export default function AssistantChat({ accessToken, onInvalidSession, open, onO
   const triggerRef = useRef<HTMLButtonElement>(null);
   const messageInputRef = useRef<HTMLInputElement>(null);
   const wasAuthenticated = useRef(Boolean(accessToken));
+  const sessionRevision = useRef(0);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const isAuthenticated = Boolean(accessToken);
     if (wasAuthenticated.current !== isAuthenticated) {
+      sessionRevision.current += 1;
       setEntries([]);
       setDraft("");
       setConversationId(null);
       setError("");
+      setBusy(false);
       wasAuthenticated.current = isAuthenticated;
     }
   }, [accessToken]);
@@ -85,6 +88,7 @@ export default function AssistantChat({ accessToken, onInvalidSession, open, onO
   async function submitMessage(value: string) {
     const message = value.trim();
     if (!message || busy) return;
+    const requestRevision = sessionRevision.current;
 
     setDraft("");
     setError("");
@@ -98,8 +102,9 @@ export default function AssistantChat({ accessToken, onInvalidSession, open, onO
           : { mensaje: message },
         accessToken,
       );
-      appendResponse(response);
+      if (requestRevision === sessionRevision.current) appendResponse(response);
     } catch (cause) {
+      if (requestRevision !== sessionRevision.current) return;
       if (cause instanceof AssistantRequestError && cause.status === 401) {
         onInvalidSession();
         setError("La sesión venció. Iniciá sesión nuevamente.");
@@ -115,12 +120,13 @@ export default function AssistantChat({ accessToken, onInvalidSession, open, onO
         setError("No se pudo enviar el mensaje. Revisá la conexión e intentá de nuevo.");
       }
     } finally {
-      setBusy(false);
+      if (requestRevision === sessionRevision.current) setBusy(false);
     }
   }
 
   async function chooseOption(option: AssistantOption, id: string) {
     if (busy) return;
+    const requestRevision = sessionRevision.current;
     setError("");
     setBusy(true);
     appendEntry({ role: "user", text: option.texto });
@@ -129,8 +135,9 @@ export default function AssistantChat({ accessToken, onInvalidSession, open, onO
         { conversacion_id: id, opcion: option.id },
         accessToken,
       );
-      appendResponse(response);
+      if (requestRevision === sessionRevision.current) appendResponse(response);
     } catch (cause) {
+      if (requestRevision !== sessionRevision.current) return;
       if (cause instanceof AssistantRequestError && cause.status === 401) {
         onInvalidSession();
         setError("La sesión venció. Iniciá sesión nuevamente.");
@@ -146,7 +153,7 @@ export default function AssistantChat({ accessToken, onInvalidSession, open, onO
         setError("No se pudo enviar la opción. Intentá de nuevo.");
       }
     } finally {
-      setBusy(false);
+      if (requestRevision === sessionRevision.current) setBusy(false);
     }
   }
 
