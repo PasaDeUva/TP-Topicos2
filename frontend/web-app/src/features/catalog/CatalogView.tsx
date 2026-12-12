@@ -68,9 +68,18 @@ export default function CatalogView({ onSelectEvento }: Props) {
 
   function applyFilters(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (draftDesde && draftHasta && draftDesde > draftHasta) {
-      setValidationError("La fecha desde no puede ser posterior a la fecha hasta.");
-      return;
+    if (draftDesde && draftHasta) {
+      if (draftDesde > draftHasta) {
+        setValidationError("La fecha desde no puede ser posterior a la fecha hasta.");
+        return;
+      }
+      const diffDays =
+        (Date.parse(`${draftHasta}T00:00:00Z`) - Date.parse(`${draftDesde}T00:00:00Z`)) /
+        86_400_000;
+      if (diffDays > 365) {
+        setValidationError("El intervalo de búsqueda no puede superar los 365 días.");
+        return;
+      }
     }
     setValidationError("");
     setQuery({
