@@ -125,7 +125,9 @@ export default function Navbar({ isAuthenticated, account, currentHash, onNaviga
           const isCurrent =
             currentHash === item.href ||
             (item.href === "#catalogo" &&
-              (currentHash === "" || currentHash === "#" || currentHash === "#proximos"));
+              (currentHash === "" || currentHash === "#" || currentHash === "#proximos")) ||
+            (item.href === "#organizador" &&
+              (currentHash === "#editar" || currentHash.startsWith("#editar/")));
           return (
             <a
               key={item.href}
