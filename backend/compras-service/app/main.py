@@ -1,16 +1,29 @@
 import json
 import time
 import uuid
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from prometheus_fastapi_instrumentator import Instrumentator
 
+from app.assistant_router import get_assistant_store
+from app.assistant_router import router as assistant_router
 from app.routers import router
 
-app = FastAPI(title="compras-service")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    yield
+    if get_assistant_store.cache_info().currsize:
+        await get_assistant_store().close()
+        get_assistant_store.cache_clear()
+
+
+app = FastAPI(title="compras-service", lifespan=lifespan)
 app.include_router(router)
+app.include_router(assistant_router)
 Instrumentator(excluded_handlers=[r"^/health$", r"^/metrics$"]).instrument(
     app
 ).expose(app)

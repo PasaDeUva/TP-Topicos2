@@ -2,7 +2,8 @@ FROM python:3.12-slim
 
 WORKDIR /workspace
 
-COPY . .
+COPY backend/ .
+COPY contracts/ ./contracts
 
 RUN set -eux; \
     for service in */; do \

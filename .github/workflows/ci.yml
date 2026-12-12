@@ -39,7 +39,7 @@ jobs:
         run: docker compose build
 
       - name: Start test databases
-        run: docker compose up -d --wait identity-dev-db events-db compras-db
+        run: docker compose up -d --wait identity-dev-db events-db compras-db redis
 
       - name: Create Identity test database
         run: docker compose run --rm --no-deps identity-test-db-init
