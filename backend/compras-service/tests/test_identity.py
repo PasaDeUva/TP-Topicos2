@@ -82,6 +82,37 @@ def test_customer_session_and_role(
         assert error.value.status_code == expected
 
 
+@pytest.mark.parametrize(
+    "roles",
+    [
+        [{"role": "organizador", "status": "activo"}],
+        [{"role": "administrador", "status": "activo"}],
+        [],
+    ],
+)
+def test_authorized_account_accepts_valid_accounts_without_customer_role(
+    identity_case, monkeypatch, roles
+):
+    key, account, claims = identity_case
+
+    def handle(request):
+        if request.url.path.endswith("/verify"):
+            return httpx.Response(200, json={"account_id": str(account)})
+        return httpx.Response(
+            200, json={"account_id": str(account), "roles": roles}
+        )
+
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(
+        identity.httpx,
+        "AsyncClient",
+        lambda **kwargs: real_client(transport=httpx.MockTransport(handle), **kwargs),
+    )
+    token = jwt.encode(claims, key, algorithm="RS256")
+
+    assert asyncio.run(identity.authorized_account(token)) == account
+
+
 @pytest.mark.parametrize("change", ["expired", "issuer", "missing_sid", "signature"])
 def test_invalid_token_rejected_without_network(identity_case, monkeypatch, change):
     key, _, claims = identity_case

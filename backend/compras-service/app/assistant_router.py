@@ -21,8 +21,13 @@ from app.assistant_store import (
     QuotaReservation,
 )
 from app.config import settings
-from app.events_client import EventsClient, EventsServiceError, get_events_client
-from app.identity import authorized_customer
+from app.events_client import (
+    EventsCatalogQueryError,
+    EventsClient,
+    EventsServiceError,
+    get_events_client,
+)
+from app.identity import authorized_account
 from app.ollama_client import (
     AssistantIntent,
     OllamaClient,
@@ -112,7 +117,7 @@ async def _current_account(
 ) -> uuid.UUID | None:
     if credentials is None:
         return None
-    return await authorized_customer(credentials.credentials)
+    return await authorized_account(credentials.credentials)
 
 
 def _local_now() -> datetime:
@@ -130,13 +135,8 @@ def _date_filters(
     intent: AssistantIntent, today: date
 ) -> tuple[dict[str, str], tuple[date, date] | None]:
     if intent.periodo_relativo == "proximo_fin_de_semana":
-        weekday = today.weekday()
-        if weekday <= 3:
-            start = _weekend_start(today)
-            return {}, (start, start + timedelta(days=2))
-        current_start = today - timedelta(days=weekday - 4)
-        next_start = current_start + timedelta(days=7)
-        return {}, (current_start, next_start)
+        start = _weekend_start(today)
+        return {}, (start, start + timedelta(days=2))
 
     if intent.fecha_desde is not None and intent.fecha_hasta is not None:
         return {}, (intent.fecha_desde, intent.fecha_hasta)
@@ -199,6 +199,14 @@ def _card(event: dict) -> dict:
 def _normalize_search_text(value: str) -> str:
     normalized = unicodedata.normalize("NFKD", value.casefold())
     return "".join(char for char in normalized if not unicodedata.combining(char))
+
+
+def _catalog_city_filter(city: str) -> str:
+    normalized = " ".join(city.split())
+    words = normalized.split(" ")
+    if len(words) > 1 and _normalize_search_text(words[-1]) == "capital":
+        return " ".join(words[:-1])
+    return normalized
 
 
 def _matches_intent(event: dict, intent: AssistantIntent) -> bool:
@@ -374,6 +382,8 @@ async def post_message(
             raise HTTPException(status_code=404, detail="conversation not found")
         intent = AssistantIntent.model_validate(state["intent"])
         if payload.opcion is not None:
+            if state.get("pending") != "option":
+                raise HTTPException(status_code=422, detail="unexpected option")
             if payload.opcion not in ("actual", "siguiente"):
                 raise HTTPException(status_code=422, detail="invalid option")
             friday = date.fromisoformat(state["today"])
@@ -396,16 +406,19 @@ async def post_message(
             if state.get("pending") != "location" or payload.mensaje is None:
                 raise HTTPException(status_code=422, detail="unexpected message")
             try:
-                intent = await ollama.interpret(
-                    f"{state['original_message']}\nAclaración: {payload.mensaje}",
-                    now.date(),
-                )
+                location = await ollama.interpret(payload.mensaje, now.date())
             except (OllamaConfigurationError, OllamaInvalidResponse, OllamaUnavailable):
                 return respond(
                     "no_disponible",
                     "No pude interpretar la aclaración. Probá de nuevo.",
                     status_code=503,
                 )
+            intent = intent.model_copy(
+                update={
+                    "ciudad": location.ciudad,
+                    "provincia": location.provincia,
+                }
+            )
 
     if intent.periodo_relativo == "proximo_fin_de_semana" and now.weekday() >= 4:
         conversation_id = uuid.uuid4()
@@ -417,6 +430,7 @@ async def post_message(
                     "intent": intent.model_dump(mode="json"),
                     "today": now.date().isoformat(),
                     "pending": "option",
+                    "original_message": payload.mensaje,
                 },
             )
         except AssistantStoreUnavailable:
@@ -452,6 +466,24 @@ async def post_message(
                     "No pude guardar la aclaración. Probá de nuevo.",
                     status_code=503,
                 )
+        elif state.get("pending") == "option":
+            updated_state = {
+                **state,
+                "intent": intent.model_dump(mode="json"),
+                "pending": "location",
+            }
+            try:
+                saved = await store.update_conversation(
+                    str(conversation_id), owner_id, updated_state
+                )
+            except AssistantStoreUnavailable:
+                return respond(
+                    "no_disponible",
+                    "No pude guardar la aclaración. Probá de nuevo.",
+                    status_code=503,
+                )
+            if not saved:
+                raise HTTPException(status_code=404, detail="conversation not found")
         return respond(
             "aclaracion",
             "¿En qué ciudad o provincia querés buscar eventos?",
@@ -468,7 +500,7 @@ async def post_message(
         )
         filters: dict[str, str] = {}
         if intent.ciudad:
-            filters["ciudad"] = intent.ciudad
+            filters["ciudad"] = _catalog_city_filter(intent.ciudad)
         if intent.provincia:
             filters["provincia"] = intent.provincia
         _, date_range = _date_filters(intent, now.date())
@@ -478,6 +510,19 @@ async def post_message(
 
         correlation_id = request.headers.get("X-Correlation-Id", str(uuid.uuid4()))
         catalog_events = await _search_catalog(events, filters, correlation_id, intent)
+    except EventsCatalogQueryError:
+        if reservation is not None:
+            try:
+                await store.release_reservation(reservation)
+            except AssistantStoreUnavailable:
+                pass
+        return respond(
+            "aclaracion",
+            (
+                "El catálogo admite búsquedas de hasta 365 días. Acotá el rango "
+                "de fechas y volvé a consultar."
+            ),
+        )
     except AssistantQuotaExceeded:
         return respond(
             "cuota_agotada",
