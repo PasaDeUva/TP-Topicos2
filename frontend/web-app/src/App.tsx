@@ -4,6 +4,7 @@ import Navbar from "./components/Navbar";
 import AccountView from "./features/account/AccountView";
 import CatalogView from "./features/catalog/CatalogView";
 import EventDetailView from "./features/catalog/EventDetailView";
+import AssistantChat from "./AssistantChat";
 import EventEditorView from "./features/organizer/EventEditorView";
 import OrganizerEventsView from "./features/organizer/OrganizerEventsView";
 import { getAccount, IdentityError, register, type Account, type Role } from "./api/identity";
@@ -16,6 +17,7 @@ import {
 import { SessionCoordinator, type CoordinatedSession } from "./session/sessionCoordinator";
 
 export default function App() {
+  const initialRoute = window.location.hash || "#catalogo";
   const [mode, setMode] = useState<"login" | "register">(() => {
     const initial = parseRoute(window.location.hash || "");
     return initial.kind === "acceso" ? initial.mode : "login";
@@ -39,13 +41,17 @@ export default function App() {
   const [accountFailureKey, setAccountFailureKey] = useState<string | null>(null);
   const [accountRetryTick, setAccountRetryTick] = useState(0);
   const [organizerFlash, setOrganizerFlash] = useState("");
-  const [currentHash, setCurrentHash] = useState<string>(() => window.location.hash || "");
+  const [currentHash, setCurrentHash] = useState<string>(() =>
+    initialRoute === "#asistente" ? "#catalogo" : initialRoute,
+  );
   const [restoring, setRestoring] = useState(true);
+  const [assistantOpen, setAssistantOpen] = useState(initialRoute === "#asistente");
   const coordinator = useRef<SessionCoordinator | null>(null);
   const revision = useRef(0);
   const sessionRef = useRef<CoordinatedSession | null>(null);
   const restoringRef = useRef(true);
   const pendingReturnRef = useRef<string | null>(pendingReturnHash);
+  const routeRef = useRef(initialRoute === "#asistente" ? "#catalogo" : initialRoute);
 
   useEffect(() => {
     sessionRef.current = session;
@@ -60,6 +66,11 @@ export default function App() {
   }, [pendingReturnHash]);
 
   const navigate = useCallback((hash: string) => {
+    if (hash === "#asistente") {
+      setAssistantOpen(true);
+      return;
+    }
+    routeRef.current = hash;
     setCurrentHash(hash);
     if (window.location.hash !== hash) {
       window.location.hash = hash;
@@ -67,6 +78,7 @@ export default function App() {
   }, []);
 
   const replaceRoute = useCallback((hash: string) => {
+    routeRef.current = hash;
     setCurrentHash(hash);
     if (window.location.hash !== hash) {
       const nextUrl = `${window.location.pathname}${window.location.search}${hash}`;
@@ -74,6 +86,12 @@ export default function App() {
     }
   }, []);
 
+  const closeAssistant = useCallback(() => {
+    setAssistantOpen(false);
+    if (window.location.hash === "#asistente") {
+      replaceRoute(routeRef.current);
+    }
+  }, [replaceRoute]);
   const invalidateSession = useCallback(() => {
     revision.current += 1;
     setSession(null);
@@ -173,6 +191,11 @@ export default function App() {
   useEffect(() => {
     const onHashChange = () => {
       const nextHash = window.location.hash || "";
+      if (nextHash === "#asistente") {
+        setAssistantOpen(true);
+        replaceRoute(routeRef.current);
+        return;
+      }
       const parsed = parseRoute(nextHash);
       if (!restoringRef.current && !sessionRef.current && isProtectedRoute(parsed)) {
         setPendingReturnHash((current) => current ?? canonicalHash(parsed));
@@ -193,6 +216,7 @@ export default function App() {
         setPendingNotice("");
       }
       setCurrentHash(nextHash);
+      routeRef.current = nextHash || "#catalogo";
       if (parsed.kind === "acceso") {
         setMode(parsed.mode);
       }
@@ -319,6 +343,10 @@ export default function App() {
   }
 
   function handleNavigate(hash: string) {
+    if (hash === "#asistente") {
+      setAssistantOpen(true);
+      return;
+    }
     const targetRoute = parseRoute(hash);
     if (targetRoute.kind !== "organizador") {
       setOrganizerFlash("");
@@ -685,6 +713,12 @@ export default function App() {
       )}
 
       <Footer onNavigate={handleNavigate} />
+      <AssistantChat
+        accessToken={session?.access_token}
+        onInvalidSession={invalidateSession}
+        open={assistantOpen}
+        onOpenChange={(open) => open ? setAssistantOpen(true) : closeAssistant()}
+      />
     </div>
   );
 }
