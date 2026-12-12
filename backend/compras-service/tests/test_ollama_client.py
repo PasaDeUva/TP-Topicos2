@@ -1,0 +1,146 @@
+import json
+from datetime import date
+
+import httpx
+import pytest
+
+from app.ollama_client import (
+    AssistantIntent,
+    OllamaClient,
+    OllamaConfigurationError,
+    OllamaInvalidResponse,
+    OllamaUnavailable,
+)
+
+
+def _intent_json(**overrides):
+    value = {
+        "texto": None,
+        "ciudad": "Córdoba capital",
+        "provincia": "Córdoba",
+        "fecha_desde": None,
+        "fecha_hasta": None,
+        "periodo_relativo": "proximo_fin_de_semana",
+        "tipo_modalidad": None,
+    }
+    value.update(overrides)
+    return json.dumps(value)
+
+
+@pytest.mark.asyncio
+async def test_interpret_sends_schema_and_validates_intent():
+    received = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        received.append(payload)
+        return httpx.Response(
+            200,
+            json={"message": {"content": _intent_json()}},
+        )
+
+    client = OllamaClient(
+        "http://ollama:11434",
+        "llama3.2:latest",
+        transport=httpx.MockTransport(handler),
+    )
+
+    intent = await client.interpret(
+        "¿Qué hay el próximo fin de semana en Córdoba?", date(2026, 12, 10)
+    )
+
+    assert intent.ciudad == "Córdoba capital"
+    assert intent.periodo_relativo == "proximo_fin_de_semana"
+    assert received[0]["model"] == "llama3.2:latest"
+    assert received[0]["stream"] is False
+    assert received[0]["format"]["type"] == "object"
+    assert "2026-12-10" in received[0]["messages"][0]["content"]
+    assert received[0]["messages"][-1]["content"].startswith("¿Qué hay")
+    assert "nunca cadenas vacías" in received[0]["messages"][0]["content"]
+    assert (
+        received[0]["messages"][1]["content"]
+        == "Teatro en Rosario el 18 de enero de 2027."
+    )
+
+
+def test_intent_normalizes_empty_optional_filters_to_null():
+    intent = AssistantIntent.model_validate(
+        {
+            "texto": "",
+            "ciudad": "",
+            "provincia": "",
+            "fecha_desde": None,
+            "fecha_hasta": None,
+            "periodo_relativo": "",
+            "tipo_modalidad": "",
+        }
+    )
+
+    assert intent.ciudad is None
+    assert intent.provincia is None
+    assert intent.periodo_relativo is None
+    assert intent.tipo_modalidad is None
+
+
+@pytest.mark.asyncio
+async def test_interpret_rejects_missing_model_without_request():
+    client = OllamaClient("http://ollama:11434", "")
+
+    with pytest.raises(OllamaConfigurationError):
+        await client.interpret("consulta", date(2026, 12, 10))
+
+
+@pytest.mark.asyncio
+async def test_interpret_maps_connection_failure():
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("not reachable", request=request)
+
+    client = OllamaClient(
+        "http://ollama:11434",
+        "llama3.2:latest",
+        transport=httpx.MockTransport(handler),
+    )
+
+    with pytest.raises(OllamaUnavailable):
+        await client.interpret("consulta", date(2026, 12, 10))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "content",
+    ["not-json", _intent_json(extra="unsupported")],
+)
+async def test_interpret_rejects_invalid_model_output(content):
+    client = OllamaClient(
+        "http://ollama:11434",
+        "llama3.2:latest",
+        transport=httpx.MockTransport(
+            lambda request: httpx.Response(200, json={"message": {"content": content}})
+        ),
+    )
+
+    with pytest.raises(OllamaInvalidResponse):
+        await client.interpret("consulta", date(2026, 12, 10))
+
+
+@pytest.mark.asyncio
+async def test_interpret_rejects_reversed_date_range():
+    client = OllamaClient(
+        "http://ollama:11434",
+        "llama3.2:latest",
+        transport=httpx.MockTransport(
+            lambda request: httpx.Response(
+                200,
+                json={
+                    "message": {
+                        "content": _intent_json(
+                            fecha_desde="2026-12-20", fecha_hasta="2026-12-10"
+                        )
+                    }
+                },
+            )
+        ),
+    )
+
+    with pytest.raises(OllamaInvalidResponse):
+        await client.interpret("consulta", date(2026, 12, 10))
