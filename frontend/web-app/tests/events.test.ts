@@ -1,9 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   EventsError,
+  createEvento,
+  deleteEvento,
   getCatalogo,
   getEventoDetalle,
+  getEventos,
   getModalidadDisponibilidad,
+  updateEvento,
 } from "../src/api/events";
 
 afterEach(() => {
@@ -80,5 +84,101 @@ describe("events api client", () => {
       status: 400,
       detail: "invalid query parameter",
     } satisfies Partial<EventsError>);
+  });
+
+  it("lists, creates, updates and deletes events sending Bearer token and propagating status codes", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => [{ id: "ev-1", owner_id: "org-1", nombre: "Show" }],
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ id: "ev-2", owner_id: "org-1", nombre: "Nuevo" }),
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 409,
+        json: async () => ({ detail: "no se puede eliminar modalidad con historial de reservas" }),
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 401,
+        json: async () => ({ detail: "invalid credentials" }),
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 403,
+        json: async () => ({ detail: "forbidden" }),
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 404,
+        json: async () => ({ detail: "not found" }),
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 503,
+        json: async () => ({ detail: "identity unavailable" }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ id: "ev-1", activo: false }),
+      });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const list = await getEventos();
+    expect(list).toHaveLength(1);
+    expect(fetchMock).toHaveBeenNthCalledWith(1, "/eventos", { signal: undefined });
+
+    const payload = {
+      nombre: "Nuevo",
+      venue: "Teatro",
+      ciudad: "Córdoba",
+      provincia: "Córdoba",
+      fecha: "2027-06-12T20:00:00-03:00",
+      modalidades: [{ nombre: "General", tipo: "general" as const, precio: "1500", cupo: 20 }],
+    };
+    const created = await createEvento("tok-org", payload);
+    expect(created.id).toBe("ev-2");
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "/eventos",
+      expect.objectContaining({
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer tok-org",
+        },
+        body: JSON.stringify(payload),
+      }),
+    );
+
+    await expect(updateEvento("tok-org", "ev/1", payload)).rejects.toMatchObject({
+      status: 409,
+      detail: "no se puede eliminar modalidad con historial de reservas",
+    } satisfies Partial<EventsError>);
+    expect(fetchMock.mock.calls[2][0]).toBe("/eventos/ev%2F1");
+
+    for (const [status, detail] of [
+      [401, "invalid credentials"],
+      [403, "forbidden"],
+      [404, "not found"],
+      [503, "identity unavailable"],
+    ] as const) {
+      await expect(deleteEvento("tok-org", "ev-1")).rejects.toMatchObject({
+        status,
+        detail,
+      } satisfies Partial<EventsError>);
+    }
+
+    const deleted = await deleteEvento("tok-org", "ev-1");
+    expect(deleted.activo).toBe(false);
+    expect(fetchMock).toHaveBeenLastCalledWith("/eventos/ev-1", {
+      method: "DELETE",
+      headers: { Authorization: "Bearer tok-org" },
+      signal: undefined,
+    });
   });
 });
