@@ -9,6 +9,10 @@ class EventsServiceError(Exception):
     """Eventos no respondió de forma utilizable (red, timeout o 5xx)."""
 
 
+class EventsCatalogQueryError(EventsServiceError):
+    """El catálogo rechazó filtros inválidos para la consulta."""
+
+
 class EventsConflictError(Exception):
     """Eventos rechazó la operación por conflicto o falta de disponibilidad (409)."""
 
@@ -71,6 +75,8 @@ class EventsClient:
         try:
             response.raise_for_status()
         except httpx.HTTPStatusError as exc:
+            if response.status_code == 400:
+                raise EventsCatalogQueryError("invalid catalog filters") from exc
             raise EventsServiceError(f"status {response.status_code}") from exc
         try:
             data = response.json()

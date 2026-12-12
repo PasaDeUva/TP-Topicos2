@@ -185,6 +185,21 @@ class AssistantStore:
         except RedisError as exc:
             raise AssistantStoreUnavailable from exc
 
+    async def update_conversation(
+        self, conversation_id: str, owner_id: str, state: dict[str, Any]
+    ) -> bool:
+        value = json.dumps({"owner_id": owner_id, "state": state})
+        try:
+            updated = await self._redis.set(
+                self._conversation_key(conversation_id),
+                value,
+                xx=True,
+                keepttl=True,
+            )
+        except RedisError as exc:
+            raise AssistantStoreUnavailable from exc
+        return bool(updated)
+
     async def get_conversation(
         self, conversation_id: str, owner_id: str
     ) -> dict[str, Any] | None:

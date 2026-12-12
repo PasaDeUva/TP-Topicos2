@@ -165,10 +165,19 @@ describe("public catalog, detail and protected navigation", () => {
     expect(screen.getByRole("alert").textContent).toContain("posterior");
 
     await user.clear(screen.getByLabelText("Hasta"));
-    await user.type(screen.getByLabelText("Hasta"), "2027-07-20");
+    await user.type(screen.getByLabelText("Hasta"), "2028-07-11");
+    await user.click(screen.getByRole("button", { name: "Filtrar" }));
+    expect(screen.getByRole("alert").textContent).toContain("365 días");
+    const callsBefore365 = fetchMock.mock.calls.length;
+
+    await user.clear(screen.getByLabelText("Desde"));
+    await user.type(screen.getByLabelText("Desde"), "2027-01-01");
+    await user.clear(screen.getByLabelText("Hasta"));
+    await user.type(screen.getByLabelText("Hasta"), "2028-01-01");
     await user.type(screen.getByLabelText("Ciudad"), "Mendoza");
     await user.click(screen.getByRole("button", { name: "Filtrar" }));
     expect(await screen.findByText(/No encontramos eventos/)).toBeTruthy();
+    expect(fetchMock.mock.calls.length).toBe(callsBefore365 + 1);
   });
 
   it("opens #eventos/:id with live availability and seat states, and redirects login back without auto-purchase", async () => {
@@ -248,6 +257,9 @@ describe("public catalog, detail and protected navigation", () => {
             roles: [{ role: "organizador", status: "habilitado" }],
           }),
         };
+      }
+      if (url === "/eventos") {
+        return { ok: true, json: async () => [] };
       }
       return { ok: true, json: async () => CATALOG_RESPONSE };
     });

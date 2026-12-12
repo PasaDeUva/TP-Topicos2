@@ -40,7 +40,7 @@ def _account_id(token: str, config: IdentityConfig) -> UUID:
         raise HTTPException(status_code=401, detail="invalid credentials") from None
 
 
-async def authorized_customer(token: str) -> UUID:
+async def _authorized_account_roles(token: str) -> tuple[UUID, list[dict]]:
     if not token:
         raise HTTPException(status_code=401, detail="invalid credentials")
     try:
@@ -96,6 +96,16 @@ async def authorized_customer(token: str) -> UUID:
                 raise _unavailable()
     except (httpx.HTTPError, ValueError, TypeError, KeyError, AttributeError):
         raise _unavailable() from None
+    return account_id, entries
+
+
+async def authorized_account(token: str) -> UUID:
+    account_id, _ = await _authorized_account_roles(token)
+    return account_id
+
+
+async def authorized_customer(token: str) -> UUID:
+    account_id, entries = await _authorized_account_roles(token)
     if not any(
         role["role"] == "cliente" and role["status"] == "activo" for role in entries
     ):

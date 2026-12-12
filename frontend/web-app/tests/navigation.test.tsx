@@ -70,4 +70,22 @@ describe("Navbar and Footer", () => {
     expect(brand.getAttribute("href")).toBe("#catalogo");
     expect(screen.getByText("Eventos y entradas en un solo lugar.")).toBeTruthy();
   });
+
+  it("keeps Mis eventos highlighted when navigating to #editar or #editar/:id", () => {
+    const account = {
+      account_id: "org-1",
+      email: "org@example.com",
+      roles: [{ role: "organizador", status: "habilitado" }],
+    };
+
+    const { rerender } = render(
+      <Navbar isAuthenticated={true} account={account} currentHash="#editar" />,
+    );
+    expect(screen.getByRole("link", { name: "Mis eventos" }).getAttribute("aria-current")).toBe("page");
+
+    rerender(
+      <Navbar isAuthenticated={true} account={account} currentHash="#editar/ev-1" />,
+    );
+    expect(screen.getByRole("link", { name: "Mis eventos" }).getAttribute("aria-current")).toBe("page");
+  });
 });

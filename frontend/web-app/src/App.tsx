@@ -5,6 +5,8 @@ import AccountView from "./features/account/AccountView";
 import CatalogView from "./features/catalog/CatalogView";
 import EventDetailView from "./features/catalog/EventDetailView";
 import AssistantChat from "./AssistantChat";
+import EventEditorView from "./features/organizer/EventEditorView";
+import OrganizerEventsView from "./features/organizer/OrganizerEventsView";
 import { getAccount, IdentityError, register, type Account, type Role } from "./api/identity";
 import {
   canonicalHash,
@@ -36,7 +38,12 @@ export default function App() {
   });
   const [session, setSession] = useState<CoordinatedSession | null>(null);
   const [account, setAccount] = useState<Account | null>(null);
-  const [currentHash, setCurrentHash] = useState<string>(() => initialRoute === "#asistente" ? "#acceso" : initialRoute);
+  const [accountFailureKey, setAccountFailureKey] = useState<string | null>(null);
+  const [accountRetryTick, setAccountRetryTick] = useState(0);
+  const [organizerFlash, setOrganizerFlash] = useState("");
+  const [currentHash, setCurrentHash] = useState<string>(() =>
+    initialRoute === "#asistente" ? "#catalogo" : initialRoute,
+  );
   const [restoring, setRestoring] = useState(true);
   const [assistantOpen, setAssistantOpen] = useState(initialRoute === "#asistente");
   const coordinator = useRef<SessionCoordinator | null>(null);
@@ -44,7 +51,7 @@ export default function App() {
   const sessionRef = useRef<CoordinatedSession | null>(null);
   const restoringRef = useRef(true);
   const pendingReturnRef = useRef<string | null>(pendingReturnHash);
-  const routeRef = useRef(initialRoute === "#asistente" ? "#acceso" : initialRoute);
+  const routeRef = useRef(initialRoute === "#asistente" ? "#catalogo" : initialRoute);
 
   useEffect(() => {
     sessionRef.current = session;
@@ -89,6 +96,8 @@ export default function App() {
     revision.current += 1;
     setSession(null);
     setAccount(null);
+    setAccountFailureKey(null);
+    setOrganizerFlash("");
     setMessage("");
     setPendingNotice("");
     setError("La sesión no es válida. Inicie sesión nuevamente.");
@@ -207,7 +216,7 @@ export default function App() {
         setPendingNotice("");
       }
       setCurrentHash(nextHash);
-      routeRef.current = nextHash || "#acceso";
+      routeRef.current = nextHash || "#catalogo";
       if (parsed.kind === "acceso") {
         setMode(parsed.mode);
       }
@@ -217,24 +226,33 @@ export default function App() {
   }, [replaceRoute]);
 
   const route = parseRoute(currentHash);
+  const accountLookupKey = session ? `${session.access_token}:${accountRetryTick}` : "";
+  const accountFailed = Boolean(
+    session && account === null && accountFailureKey === accountLookupKey,
+  );
+  const checkingPermissions = Boolean(session && account === null && !accountFailed);
 
-  // Carga los roles de cuenta para el Navbar cuando el usuario navega fuera de #cuenta/#admin.
+  // Carga los roles de cuenta cuando hay sesión activa (en #cuenta lo gestiona AccountView).
   useEffect(() => {
-    if (!session || account !== null) return;
-    if (route.kind === "cuenta" || route.kind === "admin") return;
+    if (!session || account !== null || route.kind === "cuenta") return;
     const controller = new AbortController();
     getAccount(session.access_token, controller.signal)
       .then((result) => {
-        if (!controller.signal.aborted) setAccount(result);
+        if (!controller.signal.aborted) {
+          setAccount(result);
+          setAccountFailureKey(null);
+        }
       })
       .catch((cause: unknown) => {
         if (controller.signal.aborted) return;
         if (cause instanceof IdentityError && cause.status === 401) {
           invalidateSession();
+          return;
         }
+        setAccountFailureKey(accountLookupKey);
       });
     return () => controller.abort();
-  }, [session, account, route.kind, invalidateSession]);
+  }, [session, account, route.kind, accountLookupKey, invalidateSession]);
 
   async function signOut() {
     if (!session || !coordinator.current) return;
@@ -242,6 +260,8 @@ export default function App() {
     revision.current += 1;
     setSession(null);
     setAccount(null);
+    setAccountFailureKey(null);
+    setOrganizerFlash("");
     setPendingReturnHash(null);
     setPendingNotice("");
     setEmail("");
@@ -302,6 +322,7 @@ export default function App() {
           const target = pendingReturnHash ?? "#cuenta";
           setPendingReturnHash(null);
           setPendingNotice("");
+          setAccountFailureKey(null);
           setSession(result);
           replaceRoute(target);
         }
@@ -327,6 +348,9 @@ export default function App() {
       return;
     }
     const targetRoute = parseRoute(hash);
+    if (targetRoute.kind !== "organizador") {
+      setOrganizerFlash("");
+    }
     if (!session && isProtectedRoute(targetRoute)) {
       const target = canonicalHash(targetRoute);
       setPendingReturnHash(target);
@@ -365,6 +389,69 @@ export default function App() {
     route.kind === "acceso" || route.kind === "cuenta" || route.kind === "admin";
   const showRestoringState =
     restoring && (route.kind === "acceso" || isProtectedRoute(route));
+  const organizerRoleStatus = account?.roles.find((r) => r.role === "organizador")?.status;
+  const hasEnabledOrganizer = organizerRoleStatus === "habilitado";
+  const hasActiveAdmin = Boolean(
+    account?.roles.some((r) => r.role === "administrador" && r.status === "activo"),
+  );
+
+  function renderPermissionsFailure() {
+    return (
+      <>
+        <p className="notice notice-error" role="alert">
+          No se pudieron verificar los permisos de la cuenta. Intentá nuevamente.
+        </p>
+        <div className="role-actions">
+          <button
+            className="button button-primary"
+            type="button"
+            onClick={() => setAccountRetryTick((curr) => curr + 1)}
+          >
+            Reintentar
+          </button>
+          <a
+            className="button button-secondary"
+            href="#catalogo"
+            onClick={() => navigate("#catalogo")}
+          >
+            Volver al catálogo
+          </a>
+        </div>
+      </>
+    );
+  }
+
+  function renderOrganizerRestrictedNotice() {
+    const messageText =
+      organizerRoleStatus === "pendiente"
+        ? "Tu rol de organizador está pendiente de habilitación por un administrador."
+        : organizerRoleStatus === "deshabilitado"
+          ? "Tu rol de organizador está deshabilitado."
+          : "Para crear, editar o dar de baja eventos, necesitás el rol de organizador habilitado.";
+    return (
+      <section className="panel notice-panel" aria-label="Acceso restringido de organización">
+        <p className="notice notice-error" role="alert">
+          {messageText}
+        </p>
+        <div className="role-actions">
+          <a
+            className="button button-secondary"
+            href="#cuenta"
+            onClick={() => navigate("#cuenta")}
+          >
+            Ir a mi cuenta
+          </a>
+          <a
+            className="button button-primary"
+            href="#catalogo"
+            onClick={() => navigate("#catalogo")}
+          >
+            Volver al catálogo
+          </a>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <div className="app-shell">
@@ -389,6 +476,54 @@ export default function App() {
             onBack={() => navigate("#catalogo")}
             onRequireAuth={handleRequireAuth}
           />
+        </main>
+      )}
+
+      {(route.kind === "organizador" || route.kind === "editar") && (
+        <main className="page-content">
+          {showRestoringState ? (
+            <div className="panel">
+              <div className="state" role="status">
+                Restaurando sesión...
+              </div>
+            </div>
+          ) : accountFailed ? (
+            <section className="panel notice-panel">{renderPermissionsFailure()}</section>
+          ) : checkingPermissions || !account || !session ? (
+            <div className="panel">
+              <div className="state" role="status">
+                Verificando permisos...
+              </div>
+            </div>
+          ) : !hasEnabledOrganizer ? (
+            renderOrganizerRestrictedNotice()
+          ) : route.kind === "organizador" ? (
+            <OrganizerEventsView
+              token={session.access_token}
+              accountId={account.account_id}
+              flashMessage={organizerFlash}
+              onClearFlash={() => setOrganizerFlash("")}
+              onInvalidSession={invalidateSession}
+              onCreate={() => navigate("#editar")}
+              onEdit={(id) => navigate(`#editar/${encodeURIComponent(id)}`)}
+            />
+          ) : (
+            <EventEditorView
+              key={route.eventoId ?? "create"}
+              token={session.access_token}
+              accountId={account.account_id}
+              eventoId={route.eventoId}
+              onInvalidSession={invalidateSession}
+              onBack={() => {
+                setOrganizerFlash("");
+                navigate("#organizador");
+              }}
+              onSaved={(msg) => {
+                setOrganizerFlash(msg);
+                navigate("#organizador");
+              }}
+            />
+          )}
         </main>
       )}
 
@@ -443,6 +578,34 @@ export default function App() {
               <div className="state" role="status">
                 Restaurando sesión...
               </div>
+            ) : route.kind === "admin" && session && accountFailed ? (
+              renderPermissionsFailure()
+            ) : route.kind === "admin" && session && checkingPermissions ? (
+              <div className="state" role="status">
+                Verificando permisos...
+              </div>
+            ) : route.kind === "admin" && session && account && !hasActiveAdmin ? (
+              <>
+                <p className="notice notice-error" role="alert">
+                  No tenés permisos de administrador activo para acceder al panel de administración.
+                </p>
+                <div className="role-actions">
+                  <a
+                    className="button button-secondary"
+                    href="#cuenta"
+                    onClick={() => navigate("#cuenta")}
+                  >
+                    Ir a mi cuenta
+                  </a>
+                  <a
+                    className="button button-primary"
+                    href="#catalogo"
+                    onClick={() => navigate("#catalogo")}
+                  >
+                    Explorar catálogo
+                  </a>
+                </div>
+              </>
             ) : session ? (
               <>
                 <AccountView

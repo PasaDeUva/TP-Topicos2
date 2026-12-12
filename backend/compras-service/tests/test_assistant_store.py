@@ -25,8 +25,14 @@ class FakeRedis:
         self.calls.append((script, numkeys, args))
         return self.result
 
-    async def set(self, key, value, ex, nx):
-        self.values[key] = (value, ex, nx)
+    async def set(self, key, value, ex=None, nx=False, xx=False, keepttl=False):
+        previous = self.values.get(key)
+        if nx and previous is not None:
+            return None
+        if xx and previous is None:
+            return None
+        ttl = previous[1] if keepttl else ex
+        self.values[key] = (value, ttl, nx)
         return True
 
     async def get(self, key):
@@ -173,6 +179,28 @@ async def test_conversation_has_absolute_ttl_and_is_bound_to_owner():
 
 
 @pytest.mark.asyncio
+async def test_update_conversation_keeps_absolute_ttl():
+    redis = FakeRedis()
+    store = AssistantStore(redis, conversation_ttl_seconds=21600)
+    key = "assistant:conversation:conversation-id"
+    await store.save_conversation(
+        "conversation-id", "guest:device", {"pending": "option"}
+    )
+
+    assert await store.update_conversation(
+        "conversation-id", "guest:device", {"pending": "location"}
+    )
+
+    assert redis.values[key][1] == 21600
+    assert await store.get_conversation("conversation-id", "guest:device") == {
+        "pending": "location"
+    }
+    assert not await store.update_conversation(
+        "missing-conversation", "guest:device", {"pending": "location"}
+    )
+
+
+@pytest.mark.asyncio
 async def test_redis_errors_fail_closed():
     class BrokenRedis(FakeRedis):
         async def eval(self, script, numkeys, *args):
@@ -251,4 +279,31 @@ async def test_real_redis_never_reserves_more_than_three_concurrent_guest_querie
         *(check_burst(index) for index in range(25))
     )
     assert sum(burst_results) == 10
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(
+    not os.getenv("ASSISTANT_REDIS_TEST_URL"),
+    reason="requires ASSISTANT_REDIS_TEST_URL pointing at a disposable Redis",
+)
+async def test_real_redis_conversation_update_keeps_remaining_ttl():
+    client = Redis.from_url(
+        os.environ["ASSISTANT_REDIS_TEST_URL"], decode_responses=True
+    )
+    store = AssistantStore(client, conversation_ttl_seconds=21600)
+    conversation_id = uuid.uuid4().hex
+    await store.save_conversation(
+        conversation_id, "guest:device", {"pending": "option"}
+    )
+    key = store._conversation_key(conversation_id)
+    original_ttl = await client.ttl(key)
+
+    assert await store.update_conversation(
+        conversation_id, "guest:device", {"pending": "location"}
+    )
+
+    updated_ttl = await client.ttl(key)
+    assert 0 < updated_ttl <= original_ttl
+    await client.delete(key)
     await client.aclose()

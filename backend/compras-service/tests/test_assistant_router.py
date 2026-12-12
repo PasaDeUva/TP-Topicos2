@@ -10,7 +10,7 @@ from httpx import ASGITransport, AsyncClient, MockTransport, Request, Response
 
 import app.assistant_router as assistant_router
 from app.assistant_store import AssistantStoreUnavailable, QuotaReservation
-from app.events_client import EventsClient, EventsServiceError
+from app.events_client import EventsCatalogQueryError, EventsClient, EventsServiceError
 from app.main import app
 from app.ollama_client import (
     AssistantIntent,
@@ -60,6 +60,13 @@ class FakeStore:
 
     async def save_conversation(self, conversation_id, owner_id, state):
         self.conversations[conversation_id] = (owner_id, state)
+
+    async def update_conversation(self, conversation_id, owner_id, state):
+        current = self.conversations.get(conversation_id)
+        if current is None or current[0] != owner_id:
+            return False
+        self.conversations[conversation_id] = (owner_id, state)
+        return True
 
     async def get_conversation(self, conversation_id, owner_id):
         value = self.conversations.get(conversation_id)
@@ -285,11 +292,89 @@ async def test_weekend_choice_request_uses_shared_contract_fixture(monkeypatch):
     assert len(store.reservations) == 1
 
 
+@pytest.mark.asyncio
+async def test_weekend_choice_then_location_keeps_selected_dates(monkeypatch):
+    now = datetime(2026, 12, 11, 12, tzinfo=ZoneInfo("America/Argentina/Buenos_Aires"))
+    monkeypatch.setattr(assistant_router, "_local_now", lambda: now)
+    missing_location = _intent(
+        ciudad=None, provincia=None, periodo_relativo="proximo_fin_de_semana"
+    )
+    clarified_location = _intent(ciudad="Córdoba", provincia="Córdoba")
+    events = FakeEvents(
+        {
+            "eventos": [
+                {
+                    "id": "event-1",
+                    "nombre": "Festival",
+                    "ciudad": "Córdoba",
+                    "provincia": "Córdoba",
+                }
+            ],
+            "pagina": 1,
+            "total_paginas": 1,
+        }
+    )
+    client, store = await _client(
+        monkeypatch, [missing_location, clarified_location], events
+    )
+
+    async with client:
+        first = await client.post(
+            "/asistente/mensajes",
+            json={"mensaje": "Eventos el próximo fin de semana"},
+        )
+        conversation_id = first.json()["conversacion_id"]
+        second = await client.post(
+            "/asistente/mensajes",
+            json={"conversacion_id": conversation_id, "opcion": "siguiente"},
+        )
+        pending_state = store.conversations[conversation_id][1]
+        third = await client.post(
+            "/asistente/mensajes",
+            json={"conversacion_id": conversation_id, "mensaje": "Córdoba"},
+        )
+
+    assert second.json()["estado"] == "aclaracion"
+    assert pending_state["pending"] == "location"
+    assert pending_state["intent"]["fecha_desde"] == "2026-12-18"
+    assert pending_state["intent"]["fecha_hasta"] == "2026-12-20"
+    assert third.status_code == 200
+    assert third.json()["estado"] == "resultados"
+    assert events.filters["fecha_desde"] == "2026-12-18"
+    assert events.filters["fecha_hasta"] == "2026-12-20"
+    assert events.filters["ciudad"] == "Córdoba"
+
+
+@pytest.mark.asyncio
+async def test_catalog_date_limit_returns_guidance_and_releases_quota(monkeypatch):
+    store = FakeStore()
+    client, store = await _client(
+        monkeypatch,
+        _intent(),
+        FakeEvents(error=EventsCatalogQueryError("invalid catalog filters")),
+        store=store,
+    )
+
+    async with client:
+        response = await client.post(
+            "/asistente/mensajes",
+            json={"mensaje": "Eventos en Córdoba durante dos años"},
+        )
+
+    assert response.status_code == 200
+    assert response.json()["estado"] == "aclaracion"
+    assert "365 días" in response.json()["mensaje"]
+    assert store.released == store.reservations
+
+
 @pytest.mark.parametrize(
     ("today", "expected_start"),
     [
         (date(2026, 12, 7), date(2026, 12, 11)),
         (date(2026, 12, 10), date(2026, 12, 11)),
+        (date(2026, 12, 11), date(2026, 12, 18)),
+        (date(2026, 12, 12), date(2026, 12, 18)),
+        (date(2026, 12, 13), date(2026, 12, 18)),
         (date(2026, 12, 31), date(2027, 1, 1)),
     ],
 )
@@ -335,6 +420,11 @@ def test_explicit_date_range_is_preserved():
     )
 
     assert date_range == (start, end)
+
+
+def test_city_capital_suffix_normalizes_for_exact_catalog_filter():
+    assert assistant_router._catalog_city_filter("Córdoba capital") == "Córdoba"
+    assert assistant_router._catalog_city_filter("  Córdoba  ") == "Córdoba"
 
 
 @pytest.mark.asyncio
@@ -391,7 +481,17 @@ async def test_invalid_session_is_rejected_before_model_or_quota(monkeypatch):
 async def test_location_clarification_continues_original_query(monkeypatch):
     missing_location = _intent(ciudad=None, provincia=None, texto="música")
     clarified_location = _intent(ciudad="Córdoba", provincia="Córdoba")
-    events = FakeEvents({"eventos": [{"id": "event-1", "nombre": "Festival"}]})
+    events = FakeEvents(
+        {
+            "eventos": [
+                {
+                    "id": "event-1",
+                    "nombre": "Festival",
+                    "descripcion": "Música en vivo",
+                }
+            ]
+        }
+    )
     client, store = await _client(
         monkeypatch,
         [missing_location, clarified_location],
@@ -544,3 +644,20 @@ async def test_events_client_requests_catalog_with_filters_and_correlation_id():
     assert requests[0].url.path == "/eventos/catalogo"
     assert requests[0].url.params["ciudad"] == "Córdoba"
     assert requests[0].headers["X-Correlation-Id"] == "correlation-123"
+
+
+@pytest.mark.asyncio
+async def test_events_client_preserves_invalid_catalog_filter_as_specific_error():
+    events = EventsClient(
+        "http://events",
+        timeout=1,
+        transport=MockTransport(
+            lambda request: Response(400, json={"detail": "invalid query parameter"})
+        ),
+    )
+
+    with pytest.raises(EventsCatalogQueryError):
+        await events.listar_catalogo(
+            {"fecha_desde": "2026-01-01", "fecha_hasta": "2027-01-02"},
+            "correlation-123",
+        )
