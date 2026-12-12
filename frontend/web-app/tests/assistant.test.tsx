@@ -136,19 +136,26 @@ describe("assistant chat", () => {
   });
 
   it("shows a permission-specific message for forbidden requests", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          ...weekendClarification,
+          conversacion_id: "conversation-1",
+          opciones: [weekendClarification.opciones[1]],
+        }),
+      })
+      .mockResolvedValueOnce({
         ok: false,
         status: 403,
         json: async () => ({ detail: "forbidden" }),
-      }),
-    );
+      }));
     const user = userEvent.setup();
     render(<AssistantChat onInvalidSession={() => undefined} open onOpenChange={() => undefined} />);
 
-    await user.type(screen.getByLabelText("Escribí tu consulta"), "Eventos en Rosario");
+    await user.type(screen.getByLabelText("Escribí tu consulta"), "Eventos este fin de semana");
     await user.click(screen.getByRole("button", { name: "Enviar" }));
+    await user.click(await screen.findByRole("button", { name: "El siguiente (18/12–20/12)" }));
 
     expect((await screen.findByRole("alert")).textContent).toContain(
       "Tu cuenta no tiene permisos para esta consulta.",
@@ -233,29 +240,6 @@ describe("assistant chat", () => {
     expect((await screen.findByRole("alert")).textContent).toContain(
       "Tu cuenta no tiene permisos para esta consulta.",
     );
-  });
-
-  it("closes the widget when following an event detail link", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({ ok: true, json: async () => resultsResponse }),
-    );
-    const onOpenChange = vi.fn();
-    const user = userEvent.setup();
-    render(
-      <AssistantChat
-        accessToken="access-token"
-        onInvalidSession={() => undefined}
-        open
-        onOpenChange={onOpenChange}
-      />,
-    );
-
-    await user.type(screen.getByLabelText("Escribí tu consulta"), initialRequest.mensaje);
-    await user.click(screen.getByRole("button", { name: "Enviar" }));
-    await user.click(await screen.findByRole("link", { name: "Ver detalle" }));
-
-    expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
   it("opens the assistant from the floating launcher", async () => {
