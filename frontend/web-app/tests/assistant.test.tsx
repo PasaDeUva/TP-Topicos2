@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import AssistantChat from "../src/AssistantChat";
 import App from "../src/App";
@@ -84,7 +84,79 @@ describe("assistant chat", () => {
     expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual(weekendChoiceRequest);
   });
 
+  it("clears a visitor conversation when the session becomes authenticated", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          ...weekendClarification,
+          opciones: [weekendClarification.opciones[1]],
+        }),
+      }),
+    );
+    const user = userEvent.setup();
+    const props = { onInvalidSession: () => undefined, open: true, onOpenChange: () => undefined };
+    const view = render(<AssistantChat {...props} />);
+
+    await user.type(screen.getByLabelText("Escribí tu consulta"), "Eventos este fin de semana");
+    await user.click(screen.getByRole("button", { name: "Enviar" }));
+    expect(await screen.findByRole("button", { name: "El siguiente (18/12–20/12)" })).toBeTruthy();
+
+    view.rerender(<AssistantChat {...props} accessToken="client-token" />);
+
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: "El siguiente (18/12–20/12)" })).toBeNull();
+    });
+    expect(screen.getByText("Hola. Te ayudo a encontrar eventos en el catálogo de Ticket+."))
+      .toBeTruthy();
+  });
+
+  it("closes the widget when navigating to an event detail", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({ ok: true, json: async () => resultsResponse }),
+    );
+    const onOpenChange = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <AssistantChat
+        accessToken="access-token"
+        onInvalidSession={() => undefined}
+        open
+        onOpenChange={onOpenChange}
+      />,
+    );
+
+    await user.type(screen.getByLabelText("Escribí tu consulta"), initialRequest.mensaje);
+    await user.click(screen.getByRole("button", { name: "Enviar" }));
+    await user.click(await screen.findByRole("link", { name: "Ver detalle" }));
+
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("shows a permission-specific message for forbidden requests", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 403,
+        json: async () => ({ detail: "forbidden" }),
+      }),
+    );
+    const user = userEvent.setup();
+    render(<AssistantChat onInvalidSession={() => undefined} open onOpenChange={() => undefined} />);
+
+    await user.type(screen.getByLabelText("Escribí tu consulta"), "Eventos en Rosario");
+    await user.click(screen.getByRole("button", { name: "Enviar" }));
+
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Tu cuenta no tiene permisos para esta consulta.",
+    );
+  });
+
   it("renders a quota response and login link for visitors", async () => {
+    const onOpenChange = vi.fn();
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue({
@@ -100,7 +172,7 @@ describe("assistant chat", () => {
       }),
     );
     const user = userEvent.setup();
-    render(<AssistantChat onInvalidSession={() => undefined} open onOpenChange={() => undefined} />);
+    render(<AssistantChat onInvalidSession={() => undefined} open onOpenChange={onOpenChange} />);
 
     await user.type(screen.getByLabelText("Escribí tu consulta"), "Eventos en Rosario");
     await user.click(screen.getByRole("button", { name: "Enviar" }));
@@ -109,6 +181,81 @@ describe("assistant chat", () => {
     expect(screen.getByRole("link", { name: "Iniciar sesión" }).getAttribute("href")).toBe(
       "#acceso",
     );
+    await user.click(screen.getByRole("link", { name: "Iniciar sesión" }));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("clears a visitor conversation when authentication changes", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          ...weekendClarification,
+          opciones: [weekendClarification.opciones[1]],
+        }),
+      }),
+    );
+    const user = userEvent.setup();
+    const props = {
+      onInvalidSession: () => undefined,
+      open: true,
+      onOpenChange: () => undefined,
+    };
+    const view = render(<AssistantChat {...props} />);
+
+    await user.type(screen.getByLabelText("Escribí tu consulta"), "Eventos este fin de semana");
+    await user.click(screen.getByRole("button", { name: "Enviar" }));
+    expect(await screen.findByRole("button", { name: "El siguiente (18/12–20/12)" })).toBeTruthy();
+
+    view.rerender(<AssistantChat {...props} accessToken="authenticated-token" />);
+
+    expect(screen.queryByRole("button", { name: "El siguiente (18/12–20/12)" })).toBeNull();
+    expect(screen.getByText("Hola. Te ayudo a encontrar eventos en el catálogo de Ticket+."))
+      .toBeTruthy();
+  });
+
+  it("shows a permission-specific message for forbidden requests", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 403,
+        json: async () => ({ detail: "forbidden" }),
+      }),
+    );
+    const user = userEvent.setup();
+    render(<AssistantChat onInvalidSession={() => undefined} open onOpenChange={() => undefined} />);
+
+    await user.type(screen.getByLabelText("Escribí tu consulta"), "Eventos en Rosario");
+    await user.click(screen.getByRole("button", { name: "Enviar" }));
+
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Tu cuenta no tiene permisos para esta consulta.",
+    );
+  });
+
+  it("closes the widget when following an event detail link", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({ ok: true, json: async () => resultsResponse }),
+    );
+    const onOpenChange = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <AssistantChat
+        accessToken="access-token"
+        onInvalidSession={() => undefined}
+        open
+        onOpenChange={onOpenChange}
+      />,
+    );
+
+    await user.type(screen.getByLabelText("Escribí tu consulta"), initialRequest.mensaje);
+    await user.click(screen.getByRole("button", { name: "Enviar" }));
+    await user.click(await screen.findByRole("link", { name: "Ver detalle" }));
+
+    expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
   it("opens the assistant from the floating launcher", async () => {
@@ -122,12 +269,15 @@ describe("assistant chat", () => {
   });
 
   it("opens from #asistente without replacing the current page", async () => {
+    window.history.replaceState({}, "", "/#asistente");
+    const user = userEvent.setup();
     render(<App />);
-
-    window.location.hash = "#asistente";
 
     expect(await screen.findByRole("dialog", { name: "Asistente Ticket+" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Encontrá tu próximo evento." })).toBeTruthy();
+    expect(window.location.hash).toBe("#asistente");
+
+    await user.click(screen.getByRole("dialog").querySelector("button.assistant-close")!);
     expect(window.location.hash).toBe("#catalogo");
   });
 

@@ -40,6 +40,18 @@ export default function AssistantChat({ accessToken, onInvalidSession, open, onO
   const nextId = useRef(0);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const messageInputRef = useRef<HTMLInputElement>(null);
+  const wasAuthenticated = useRef(Boolean(accessToken));
+
+  useEffect(() => {
+    const isAuthenticated = Boolean(accessToken);
+    if (wasAuthenticated.current !== isAuthenticated) {
+      setEntries([]);
+      setDraft("");
+      setConversationId(null);
+      setError("");
+      wasAuthenticated.current = isAuthenticated;
+    }
+  }, [accessToken]);
 
   useEffect(() => {
     if (!open) return;
@@ -93,6 +105,10 @@ export default function AssistantChat({ accessToken, onInvalidSession, open, onO
         setError("La sesión venció. Iniciá sesión nuevamente.");
         return;
       }
+      if (cause instanceof AssistantRequestError && cause.status === 403) {
+        setError("Tu cuenta no tiene permisos para esta consulta.");
+        return;
+      }
       if (cause instanceof AssistantRequestError && cause.response) {
         appendResponse(cause.response);
       } else {
@@ -120,6 +136,10 @@ export default function AssistantChat({ accessToken, onInvalidSession, open, onO
         setError("La sesión venció. Iniciá sesión nuevamente.");
         return;
       }
+      if (cause instanceof AssistantRequestError && cause.status === 403) {
+        setError("Tu cuenta no tiene permisos para esta consulta.");
+        return;
+      }
       if (cause instanceof AssistantRequestError && cause.response) {
         appendResponse(cause.response);
       } else {
@@ -136,12 +156,19 @@ export default function AssistantChat({ accessToken, onInvalidSession, open, onO
   }
 
   return (
-    <div className="assistant-widget">
+    <div
+      className="assistant-widget"
+      onClick={(event) => {
+        if (event.target instanceof Element && event.target.closest("a")) {
+          onOpenChange(false);
+        }
+      }}
+    >
       {open && <section className="assistant-panel assistant-widget-panel" role="dialog" aria-modal="false" aria-labelledby="assistant-title">
           <div className="assistant-panel-heading">
             <div>
               <h2 id="assistant-title">Asistente Ticket+</h2>
-              <p>{accessToken ? "Cliente · Hasta 30 consultas por día" : "Visitante · Hasta 3 consultas por día"}</p>
+              <p>{accessToken ? "Cuenta · Hasta 30 consultas por día" : "Visitante · Hasta 3 consultas por día"}</p>
             </div>
             <button className="assistant-close" type="button" aria-label="Cerrar asistente" onClick={() => onOpenChange(false)}>×</button>
           </div>
@@ -200,8 +227,8 @@ export default function AssistantChat({ accessToken, onInvalidSession, open, onO
           </div>
 
           <div className="assistant-quota-banner">
-            <strong>{accessToken ? "Consultas de cliente" : "Consultas de visitante"}</strong>
-            <span>{accessToken ? "Tenés hasta 30 respuestas diarias." : <>Tenés hasta 3 respuestas diarias. <a href="#acceso">Iniciá sesión</a> para acceder a la cuota de cliente.</>}</span>
+            <strong>{accessToken ? "Consultas de cuenta" : "Consultas de visitante"}</strong>
+            <span>{accessToken ? "Tenés hasta 30 respuestas diarias." : <>Tenés hasta 3 respuestas diarias. <a href="#acceso">Iniciá sesión</a> para acceder a la cuota de cuenta.</>}</span>
           </div>
           <form className="assistant-composer" onSubmit={submit}>
             <label className="visually-hidden" htmlFor="assistant-message">Escribí tu consulta</label>

@@ -14,7 +14,7 @@
 
 ## 3. Interfaz web del chat
 
-- [ ] 3.1 Integrar el chat como ventana flotante en el shell compartido, sin duplicar manejo base de sesión; `#asistente` debe abrirla sin reemplazar la ruta. Usar fixtures y verificar abrir/cerrar, Escape, envío, aclaraciones, tarjetas a `#eventos/:id`, carga, cuota, vacío, errores y accesibilidad. Se completará en el PR del widget.
+- [x] 3.1 Integrar el chat como ventana flotante en el shell compartido, sin duplicar manejo base de sesión; `#asistente` debe abrirla sin reemplazar la ruta. Usar fixtures y verificar abrir/cerrar, Escape, envío, aclaraciones, tarjetas a `#eventos/:id`, carga, cuota, vacío, errores y accesibilidad.
 
 ## 4. Verificación integrada del asistente
 

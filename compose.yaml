@@ -20,7 +20,8 @@ services:
 
   web-app:
     build:
-      context: ./frontend/web-app
+      context: .
+      dockerfile: frontend/web-app/Dockerfile
     environment:
       VITE_IDENTITY_ORIGIN: ${VITE_IDENTITY_ORIGIN:-}
       IDENTITY_PROXY_TARGET: ${IDENTITY_PROXY_TARGET:-}
