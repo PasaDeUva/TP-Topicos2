@@ -8,6 +8,7 @@ import EventDetailView from "./features/catalog/EventDetailView";
 import AssistantChat from "./AssistantChat";
 import EventEditorView from "./features/organizer/EventEditorView";
 import OrganizerEventsView from "./features/organizer/OrganizerEventsView";
+import PreferencesView from "./features/recommendations/PreferencesView";
 import { getAccount, IdentityError, register, type Account, type Role } from "./api/identity";
 import {
   canonicalHash,
@@ -392,6 +393,9 @@ export default function App() {
     restoring && (route.kind === "acceso" || isProtectedRoute(route));
   const organizerRoleStatus = account?.roles.find((r) => r.role === "organizador")?.status;
   const hasEnabledOrganizer = organizerRoleStatus === "habilitado";
+  const hasActiveCustomer = Boolean(
+    account?.roles.some((r) => r.role === "cliente" && r.status === "activo"),
+  );
   const hasActiveAdmin = Boolean(
     account?.roles.some((r) => r.role === "administrador" && r.status === "activo"),
   );
@@ -433,6 +437,32 @@ export default function App() {
       <section className="panel notice-panel" aria-label="Acceso restringido de organización">
         <p className="notice notice-error" role="alert">
           {messageText}
+        </p>
+        <div className="role-actions">
+          <a
+            className="button button-secondary"
+            href="#cuenta"
+            onClick={() => navigate("#cuenta")}
+          >
+            Ir a mi cuenta
+          </a>
+          <a
+            className="button button-primary"
+            href="#catalogo"
+            onClick={() => navigate("#catalogo")}
+          >
+            Volver al catálogo
+          </a>
+        </div>
+      </section>
+    );
+  }
+
+  function renderCustomerRestrictedNotice() {
+    return (
+      <section className="panel notice-panel" aria-label="Acceso restringido de cliente">
+        <p className="notice notice-error" role="alert">
+          Necesitás el rol de cliente activo para acceder a preferencias y recomendaciones.
         </p>
         <div className="role-actions">
           <a
@@ -523,6 +553,35 @@ export default function App() {
                 setOrganizerFlash(msg);
                 navigate("#organizador");
               }}
+            />
+          )}
+        </main>
+      )}
+
+      {route.kind === "preferencias" && (
+        <main className="page-content">
+          {showRestoringState ? (
+            <div className="panel">
+              <div className="state" role="status">
+                Restaurando sesión...
+              </div>
+            </div>
+          ) : accountFailed ? (
+            <section className="panel notice-panel">{renderPermissionsFailure()}</section>
+          ) : checkingPermissions || !account || !session ? (
+            <div className="panel">
+              <div className="state" role="status">
+                Verificando permisos...
+              </div>
+            </div>
+          ) : !hasActiveCustomer ? (
+            renderCustomerRestrictedNotice()
+          ) : (
+            <PreferencesView
+              token={session.access_token}
+              onInvalidSession={invalidateSession}
+              onSelectEvento={(id) => navigate(`#eventos/${encodeURIComponent(id)}`)}
+              onExploreCatalog={() => navigate("#catalogo")}
             />
           )}
         </main>

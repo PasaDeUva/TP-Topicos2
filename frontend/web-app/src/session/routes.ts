@@ -6,9 +6,10 @@ export type AppRoute =
   | { kind: "admin" }
   | { kind: "organizador" }
   | { kind: "editar"; eventoId?: string }
+  | { kind: "preferencias" }
   | {
       kind: "section";
-      hash: "#preferencias" | "#entradas" | "#compra" | "#asistente";
+      hash: "#entradas" | "#compra" | "#asistente";
       title: string;
       eyebrow: string;
       description: string;
@@ -40,14 +41,7 @@ export function parseRoute(hash: string): AppRoute {
   if (clean === "#admin") return { kind: "admin" };
 
   if (clean === "#preferencias") {
-    return {
-      kind: "section",
-      hash: "#preferencias",
-      eyebrow: "Recomendaciones personalizadas",
-      title: "Preferencias y recomendados",
-      description: "Esta vista integrará tus preferencias de interés y eventos recomendados.",
-      protected: true,
-    };
+    return { kind: "preferencias" };
   }
   if (clean === "#entradas" || clean === "#mis-entradas") {
     return {
@@ -105,7 +99,8 @@ export function isProtectedRoute(route: AppRoute): boolean {
     route.kind === "cuenta" ||
     route.kind === "admin" ||
     route.kind === "organizador" ||
-    route.kind === "editar"
+    route.kind === "editar" ||
+    route.kind === "preferencias"
   ) {
     return true;
   }
@@ -129,12 +124,17 @@ export function canonicalHash(route: AppRoute): string {
       return "#organizador";
     case "editar":
       return route.eventoId ? `#editar/${encodeURIComponent(route.eventoId)}` : "#editar";
+    case "preferencias":
+      return "#preferencias";
     case "section":
       return route.hash;
   }
 }
 
 export function protectedRouteNotice(route: AppRoute): string {
+  if (route.kind === "preferencias") {
+    return "Iniciá sesión como cliente para ver tus preferencias y recomendaciones.";
+  }
   if (route.kind === "section" && route.hash === "#compra") {
     return "Iniciá sesión como cliente para continuar con la compra.";
   }
