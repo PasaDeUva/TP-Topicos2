@@ -99,10 +99,16 @@ def _build_catalogo_conditions(
     conditions = [Evento.activo.is_(True)]
     if ciudad_norm is not None:
         conditions.append(Evento.ciudad.is_not(None))
-        conditions.append(func.lower(func.trim(Evento.ciudad)) == ciudad_norm)
+        conditions.append(
+            func.translate(func.lower(func.trim(Evento.ciudad)), "áéíóúü", "aeiouu")
+            == func.translate(ciudad_norm, "áéíóúü", "aeiouu")
+        )
     if provincia_norm is not None:
         conditions.append(Evento.provincia.is_not(None))
-        conditions.append(func.lower(func.trim(Evento.provincia)) == provincia_norm)
+        conditions.append(
+            func.translate(func.lower(func.trim(Evento.provincia)), "áéíóúü", "aeiouu")
+            == func.translate(provincia_norm, "áéíóúü", "aeiouu")
+        )
     if fecha_desde is not None:
         desde_dt = datetime.combine(fecha_desde, time.min, tzinfo=ARGENTINA_TZ)
         conditions.append(Evento.fecha >= desde_dt)
