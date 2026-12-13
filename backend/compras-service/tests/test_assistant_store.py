@@ -38,6 +38,9 @@ class FakeRedis:
     async def get(self, key):
         return self.values.get(key, (None,))[0]
 
+    async def delete(self, key):
+        return self.values.pop(key, None) is not None
+
 
 @pytest.mark.asyncio
 async def test_guest_quota_is_reserved_for_ip_and_device_until_argentina_midnight():
@@ -93,6 +96,17 @@ async def test_account_quota_uses_one_counter():
     assert len(reservation.keys) == 1
     assert redis.calls[0][1] == 1
     assert redis.calls[0][2][1] == 30
+
+
+@pytest.mark.asyncio
+async def test_global_model_preference_can_return_to_default():
+    redis = FakeRedis()
+    store = AssistantStore(redis)
+
+    await store.set_model_preference("llama3.2:latest")
+    assert await store.get_model_preference() == "llama3.2:latest"
+    await store.set_model_preference(None)
+    assert await store.get_model_preference() is None
 
 
 @pytest.mark.asyncio
@@ -275,9 +289,7 @@ async def test_real_redis_never_reserves_more_than_three_concurrent_guest_querie
         except AssistantRateLimitExceeded:
             return False
 
-    burst_results = await asyncio.gather(
-        *(check_burst(index) for index in range(25))
-    )
+    burst_results = await asyncio.gather(*(check_burst(index) for index in range(25)))
     assert sum(burst_results) == 10
     await client.aclose()
 

@@ -104,6 +104,16 @@ async def authorized_account(token: str) -> UUID:
     return account_id
 
 
+async def authorized_admin(token: str) -> UUID:
+    account_id, roles = await _authorized_account_roles(token)
+    if not any(
+        role["role"] == "administrador" and role["status"] == "activo"
+        for role in roles
+    ):
+        raise HTTPException(status_code=403, detail="forbidden")
+    return account_id
+
+
 async def authorized_customer(token: str) -> UUID:
     account_id, entries = await _authorized_account_roles(token)
     if not any(

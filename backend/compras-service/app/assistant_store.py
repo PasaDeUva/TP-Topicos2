@@ -171,6 +171,37 @@ class AssistantStore:
     async def close(self) -> None:
         await self._redis.aclose()
 
+    async def get_model_preference(self) -> str | None:
+        try:
+            model = await self._redis.get("assistant:model:global")
+        except RedisError as exc:
+            raise AssistantStoreUnavailable from exc
+        return model if isinstance(model, str) and model else None
+
+    async def set_model_preference(self, model: str | None) -> None:
+        key = "assistant:model:global"
+        try:
+            if model is None:
+                await self._redis.delete(key)
+            else:
+                await self._redis.set(key, model)
+        except RedisError as exc:
+            raise AssistantStoreUnavailable from exc
+
+    async def clear_model_if_unchanged(self, model: str) -> bool:
+        script = """
+        if redis.call('GET', KEYS[1]) == ARGV[1] then
+          return redis.call('DEL', KEYS[1])
+        end
+        return 0
+        """
+        try:
+            return bool(
+                await self._redis.eval(script, 1, "assistant:model:global", model)
+            )
+        except RedisError as exc:
+            raise AssistantStoreUnavailable from exc
+
     async def save_conversation(
         self, conversation_id: str, owner_id: str, state: dict[str, Any]
     ) -> None:

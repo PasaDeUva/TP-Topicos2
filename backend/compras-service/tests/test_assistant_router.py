@@ -47,6 +47,7 @@ class FakeStore:
         self.released = []
         self.burst_checks = []
         self.rate_limited = False
+        self.model_preference = None
 
     async def check_burst_limit(self, **kwargs):
         self.burst_checks.append(kwargs)
@@ -79,11 +80,32 @@ class FakeStore:
             return None
         return value[1]
 
+    async def get_model_preference(self):
+        return self.model_preference
+
+    async def set_model_preference(self, model):
+        self.model_preference = model
+
+    async def clear_model_if_unchanged(self, model):
+        if self.model_preference != model:
+            return False
+        self.model_preference = None
+        return True
+
 
 class FakeOllama:
     def __init__(self, intent):
         self.intent = intent
         self.calls = []
+        self.available_models = ["qwen2.5:3b", "llama3.2:latest"]
+        self.selected_model = None
+
+    async def list_models(self):
+        return self.available_models
+
+    def with_model(self, model):
+        self.selected_model = model
+        return self
 
     async def interpret(self, message, today):
         self.calls.append((message, today))
@@ -175,6 +197,149 @@ async def _client(monkeypatch, intent, events, store=None, recommendations=None)
 
 
 @pytest.mark.asyncio
+async def test_model_list_requires_an_authenticated_account(monkeypatch):
+    client, _ = await _client(monkeypatch, _intent(), FakeEvents())
+    async with client:
+        response = await client.get("/asistente/modelos")
+
+    assert response.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_model_settings_reject_non_admin(monkeypatch):
+    async def reject_admin(_token):
+        raise HTTPException(status_code=403, detail="forbidden")
+
+    monkeypatch.setattr(assistant_router, "authorized_admin", reject_admin)
+    client, store = await _client(monkeypatch, _intent(), FakeEvents())
+    async with client:
+        response = await client.put(
+            "/asistente/modelo",
+            headers={"Authorization": "Bearer client-token"},
+            json={"modelo": "llama3.2:latest"},
+        )
+    assert response.status_code == 403
+    assert await store.get_model_preference() is None
+
+
+@pytest.mark.asyncio
+async def test_model_list_returns_installed_ollama_models(monkeypatch):
+    account_id = UUID("9cc507e0-4f89-4b92-9c69-5c4d71152754")
+    monkeypatch.setitem(
+        app.dependency_overrides, assistant_router._current_admin, lambda: account_id
+    )
+    client, _ = await _client(monkeypatch, _intent(), FakeEvents())
+
+    async with client:
+        response = await client.get("/asistente/modelos")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "modelos": ["qwen2.5:3b", "llama3.2:latest"],
+        "modelo_predeterminado": assistant_router.settings.ollama_model,
+        "modelo_seleccionado": None,
+    }
+
+
+@pytest.mark.asyncio
+async def test_stale_cleanup_does_not_delete_concurrent_admin_selection(monkeypatch):
+    account_id = UUID("9cc507e0-4f89-4b92-9c69-5c4d71152754")
+    monkeypatch.setitem(
+        app.dependency_overrides, assistant_router._current_admin, lambda: account_id
+    )
+
+    class ConcurrentStore(FakeStore):
+        async def clear_model_if_unchanged(self, model):
+            self.model_preference = "llama3.2:latest"
+            return await super().clear_model_if_unchanged(model)
+
+    store = ConcurrentStore()
+    store.model_preference = "removed:latest"
+    client, _ = await _client(monkeypatch, _intent(), FakeEvents(), store=store)
+    async with client:
+        response = await client.get("/asistente/modelos")
+
+    assert response.status_code == 200
+    assert response.json()["modelo_seleccionado"] == "llama3.2:latest"
+    assert store.model_preference == "llama3.2:latest"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("authenticated", [False, True])
+async def test_global_model_applies_to_guests_and_accounts(monkeypatch, authenticated):
+    account_id = UUID("b113f590-e2a5-4e3c-9403-5f638bc500e6")
+    if authenticated:
+        monkeypatch.setitem(
+            app.dependency_overrides,
+            assistant_router._current_account,
+            lambda: account_id,
+        )
+    events = FakeEvents()
+    ollama = FakeOllama(_intent())
+    client, store = await _client(monkeypatch, _intent(), events)
+    await store.set_model_preference("llama3.2:latest")
+    monkeypatch.setitem(app.dependency_overrides, _GET_OLLAMA_CLIENT, lambda: ollama)
+
+    async with client:
+        response = await client.post(
+            "/asistente/mensajes",
+            json={"mensaje": "Eventos en Córdoba"},
+        )
+
+    assert response.status_code == 200
+    assert ollama.selected_model == "llama3.2:latest"
+    assert len(ollama.calls) == 1
+    assert len(store.reservations) == 1
+
+
+@pytest.mark.asyncio
+async def test_uninstalled_model_fails_without_interpreting_or_using_quota(monkeypatch):
+    account_id = UUID("f2789f68-fb50-4207-b31f-46eb50eead82")
+    monkeypatch.setitem(
+        app.dependency_overrides, assistant_router._current_account, lambda: account_id
+    )
+    ollama = FakeOllama(_intent())
+    client, store = await _client(monkeypatch, _intent(), FakeEvents())
+    await store.set_model_preference("not-installed:latest")
+    monkeypatch.setitem(app.dependency_overrides, _GET_OLLAMA_CLIENT, lambda: ollama)
+
+    async with client:
+        response = await client.post(
+            "/asistente/mensajes",
+            json={"mensaje": "Eventos en Córdoba"},
+        )
+
+    assert response.status_code == 503
+    assert ollama.calls == []
+    assert store.reservations == []
+
+
+@pytest.mark.asyncio
+async def test_model_preference_saves_only_installed_models_and_can_reset(monkeypatch):
+    account_id = UUID("4ee769b7-fbad-494a-a1ee-d5d12ef1fc27")
+    monkeypatch.setitem(
+        app.dependency_overrides, assistant_router._current_admin, lambda: account_id
+    )
+    client, store = await _client(monkeypatch, _intent(), FakeEvents())
+
+    async with client:
+        saved = await client.put(
+            "/asistente/modelo", json={"modelo": "llama3.2:latest"}
+        )
+        invalid = await client.put(
+            "/asistente/modelo", json={"modelo": "not-installed:latest"}
+        )
+        reset = await client.put("/asistente/modelo", json={"modelo": None})
+
+    assert saved.status_code == 200
+    assert saved.json()["modelo_seleccionado"] == "llama3.2:latest"
+    assert invalid.status_code == 422
+    assert reset.status_code == 200
+    assert reset.json()["modelo_seleccionado"] is None
+    assert await store.get_model_preference() is None
+
+
+@pytest.mark.asyncio
 async def test_initial_message_returns_only_catalog_event_cards(monkeypatch):
     request_fixture = _contract_fixture("initial-request.json")
     response_fixture = _contract_fixture("results-response.json")
@@ -192,9 +357,7 @@ async def test_initial_message_returns_only_catalog_event_cards(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_guest_recommendation_requests_sign_in_without_quota(monkeypatch):
-    provider = FakeRecommendations(
-        _contract_fixture("recommendations-response.json")
-    )
+    provider = FakeRecommendations(_contract_fixture("recommendations-response.json"))
     events = FakeEvents()
     client, store = await _client(
         monkeypatch,
@@ -237,9 +400,7 @@ async def test_invalid_session_cannot_request_personalized_recommendations(monke
     monkeypatch.setitem(
         app.dependency_overrides, assistant_router._current_account, reject_session
     )
-    monkeypatch.setitem(
-        app.dependency_overrides, _GET_OLLAMA_CLIENT, lambda: ollama
-    )
+    monkeypatch.setitem(app.dependency_overrides, _GET_OLLAMA_CLIENT, lambda: ollama)
 
     async with client:
         response = await client.post(
@@ -434,9 +595,7 @@ async def test_text_and_modality_filters_cover_catalog_pages_and_map_venue(monke
         )
 
     assert response.status_code == 200
-    assert [event["id"] for event in response.json()["eventos"]] == [
-        "matching-event"
-    ]
+    assert [event["id"] for event in response.json()["eventos"]] == ["matching-event"]
     assert response.json()["eventos"][0]["lugar"] == "Sala Principal"
     assert len(events.calls) == 2
     assert events.calls[0][0]["tamano"] == str(assistant_router.CATALOG_PAGE_SIZE)
@@ -706,9 +865,7 @@ async def test_invalid_session_is_rejected_before_model_or_quota(monkeypatch):
     monkeypatch.setitem(
         app.dependency_overrides, assistant_router._current_account, reject_session
     )
-    monkeypatch.setitem(
-        app.dependency_overrides, _GET_OLLAMA_CLIENT, lambda: ollama
-    )
+    monkeypatch.setitem(app.dependency_overrides, _GET_OLLAMA_CLIENT, lambda: ollama)
     async with client:
         response = await client.post(
             "/asistente/mensajes",
@@ -829,9 +986,7 @@ async def test_burst_limit_rejects_before_calling_ollama(monkeypatch):
         FakeEvents(),
         store=RateLimitedStore(),
     )
-    monkeypatch.setitem(
-        app.dependency_overrides, _GET_OLLAMA_CLIENT, lambda: ollama
-    )
+    monkeypatch.setitem(app.dependency_overrides, _GET_OLLAMA_CLIENT, lambda: ollama)
     async with client:
         response = await client.post(
             "/asistente/mensajes", json={"mensaje": "Eventos en Córdoba"}
@@ -852,9 +1007,7 @@ async def test_redis_failure_returns_503_before_model_or_catalog(monkeypatch):
         events,
         store=UnavailableStore(),
     )
-    monkeypatch.setitem(
-        app.dependency_overrides, _GET_OLLAMA_CLIENT, lambda: ollama
-    )
+    monkeypatch.setitem(app.dependency_overrides, _GET_OLLAMA_CLIENT, lambda: ollama)
     async with client:
         response = await client.post(
             "/asistente/mensajes", json={"mensaje": "Eventos en Córdoba"}
