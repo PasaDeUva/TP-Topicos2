@@ -394,7 +394,9 @@ async def post_message(
             )
         if state is None:
             raise HTTPException(status_code=404, detail="conversation not found")
-        intent = AssistantIntent.model_validate(state["intent"])
+        intent = AssistantIntent.model_validate(
+            {"tipo_consulta": "buscar", **state["intent"]}
+        )
         if payload.opcion is not None:
             if state.get("pending") != "option":
                 raise HTTPException(status_code=422, detail="unexpected option")

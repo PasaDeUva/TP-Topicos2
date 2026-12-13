@@ -548,6 +548,48 @@ async def test_weekend_choice_then_location_keeps_selected_dates(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_legacy_conversation_without_query_type_resumes_as_search(monkeypatch):
+    now = datetime(2026, 12, 11, 12, tzinfo=ZoneInfo("America/Argentina/Buenos_Aires"))
+    monkeypatch.setattr(assistant_router, "_local_now", lambda: now)
+    events = FakeEvents()
+    client, store = await _client(
+        monkeypatch,
+        [
+            _intent(
+                ciudad=None, provincia=None, periodo_relativo="proximo_fin_de_semana"
+            ),
+            _intent(ciudad="Córdoba", provincia="Córdoba"),
+        ],
+        events,
+    )
+
+    async with client:
+        first = await client.post(
+            "/asistente/mensajes", json={"mensaje": "Eventos el próximo fin de semana"}
+        )
+        conversation_id = first.json()["conversacion_id"]
+        del store.conversations[conversation_id][1]["intent"]["tipo_consulta"]
+        second = await client.post(
+            "/asistente/mensajes",
+            json={"conversacion_id": conversation_id, "opcion": "siguiente"},
+        )
+        assert second.status_code == 200
+        assert second.json()["estado"] == "aclaracion"
+        saved_intent = store.conversations[conversation_id][1]["intent"]
+        assert saved_intent["tipo_consulta"] == "buscar"
+        third = await client.post(
+            "/asistente/mensajes",
+            json={"conversacion_id": conversation_id, "mensaje": "Córdoba"},
+        )
+
+    assert third.status_code == 200
+    assert third.json()["estado"] == "sin_resultados"
+    assert events.filters["ciudad"] == "Córdoba"
+    assert events.filters["fecha_desde"] == "2026-12-18"
+    assert len(store.reservations) == 1
+
+
+@pytest.mark.asyncio
 async def test_catalog_date_limit_returns_guidance_and_releases_quota(monkeypatch):
     store = FakeStore()
     client, store = await _client(
