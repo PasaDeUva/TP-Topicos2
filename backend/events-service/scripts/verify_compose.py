@@ -153,18 +153,19 @@ def cache_redis_y_fallback(ctx: E2EContext):
         or ""
     )
     keys = [k.strip() for k in keys_raw.splitlines() if k.strip()]
-    assert len(keys) >= 1, f"expected cached catalog keys, got {keys!r}"
+    matches = []
+    for key in keys:
+        value = ctx.compose("exec", "-T", "redis", "redis-cli", "GET", key, capture=True) or ""
+        if creado["id"] in value:
+            matches.append((key, value))
+    assert len(matches) == 1, f"expected cached Mendoza catalog entry, got {len(matches)}"
+    cache_key, cached_val = matches[0]
     pttl_raw = (
-        ctx.compose("exec", "-T", "redis", "redis-cli", "PTTL", keys[0], capture=True)
+        ctx.compose("exec", "-T", "redis", "redis-cli", "PTTL", cache_key, capture=True)
         or "0"
     )
     pttl = int(pttl_raw)
-    assert 0 < pttl <= 60000, f"unexpected PTTL={pttl} for key={keys[0]}"
-
-    cached_val = (
-        ctx.compose("exec", "-T", "redis", "redis-cli", "GET", keys[0], capture=True)
-        or ""
-    )
+    assert 0 < pttl <= 60000, f"unexpected PTTL={pttl} for key={cache_key}"
     assert "Cache Mendoza" in cached_val
     assert "cupo" not in cached_val
     assert "precio" not in cached_val
