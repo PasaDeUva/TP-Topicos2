@@ -25,6 +25,12 @@ Para «próximo fin de semana», lunes a jueves se usa el viernes a domingo inme
 
 El contrato inicial es `POST /asistente/mensajes`: la solicitud inicial contiene `mensaje`; una aclaración contiene `conversacion_id` y `opcion`. Las respuestas `200` contienen `estado`, `mensaje`, `opciones` y `eventos`, con `id` y `texto` en las opciones y tarjetas serializadas desde el catálogo. `429` representa cuota agotada e incluye `reinicia_en`; `503` representa indisponibilidad de Ollama, Eventos o Redis. La conversación se vincula a la cookie aleatoria del visitante o a la cuenta autenticada y vence seis horas después de su creación, sin renovación por actividad.
 
+### Integración de recomendaciones autenticadas
+
+El esquema interno de intención de Ollama distingue `tipo_consulta: "buscar" | "recomendar"`; este campo nunca forma parte del JSON enviado por el navegador. Para `recomendar`, el visitante recibe una indicación de iniciar sesión antes de acceder a datos privados. Con una sesión válida, el Asistente usa la identidad verificada por Compras y delega la selección al mismo caso de uso que sustenta `GET /compras/recomendaciones`; no duplica preferencias, acceso al historial ni ranking, y no hace una llamada HTTP de vuelta a `compras-service`.
+
+El contrato propuesto para el caso de uso es `{ criterio, eventos }`, donde `criterio` es `preferencias`, `historial` o `proximos` y `eventos` usa el contrato descriptivo de Eventos (`id`, `nombre`, `descripcion`, `fecha`, `ciudad`, `provincia`, `venue`, `imagen_url`, `modalidades`). El asistente adapta `venue` a `lugar` en las tarjetas. `eventos: []` representa una recomendación sin coincidencias; los errores de autorización no revelan datos y los fallos del caso de uso liberan la reserva de cuota. Este contrato queda sujeto a revisión con la vertical de Compras cuando su implementación esté disponible.
+
 ### Acceso y límites del chat
 
 Los visitantes pueden buscar sin acceder al historial. Las recomendaciones personalizadas requieren identidad de cliente validada y solo utilizan datos propios. El servidor mantiene contadores atómicos y compartidos por IP y cookie aleatoria para visitantes, y por cuenta autenticada; los límites iniciales son tres y 30 respuestas completadas por día, respectivamente, reiniciados a medianoche de Argentina. El límite anónimo se agota si alcanza el máximo cualquiera de sus dos contadores. Una IP puede representar a varias personas y una cookie puede borrarse; ninguno es identidad fuerte. La extracción de IP solo confiará en proxies configurados.

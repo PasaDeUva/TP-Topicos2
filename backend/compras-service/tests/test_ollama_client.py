@@ -15,6 +15,7 @@ from app.ollama_client import (
 
 def _intent_json(**overrides):
     value = {
+        "tipo_consulta": "buscar",
         "texto": None,
         "ciudad": "Córdoba capital",
         "provincia": "Córdoba",
@@ -50,6 +51,7 @@ async def test_interpret_sends_schema_and_validates_intent():
     )
 
     assert intent.ciudad == "Córdoba capital"
+    assert intent.tipo_consulta == "buscar"
     assert intent.periodo_relativo == "proximo_fin_de_semana"
     assert received[0]["model"] == "llama3.2:latest"
     assert received[0]["stream"] is False
@@ -63,9 +65,39 @@ async def test_interpret_sends_schema_and_validates_intent():
     )
 
 
+@pytest.mark.asyncio
+async def test_interpret_classifies_explicit_personal_recommendation_request():
+    client = OllamaClient(
+        "http://ollama:11434",
+        "qwen2.5:3b",
+        transport=httpx.MockTransport(
+            lambda request: httpx.Response(
+                200,
+                json={
+                    "message": {
+                        "content": _intent_json(
+                            tipo_consulta="recomendar",
+                            ciudad=None,
+                            provincia=None,
+                            periodo_relativo=None,
+                        )
+                    }
+                },
+            )
+        ),
+    )
+
+    intent = await client.interpret(
+        "Recomendame eventos según mis compras", date(2026, 12, 12)
+    )
+
+    assert intent.tipo_consulta == "recomendar"
+
+
 def test_intent_normalizes_empty_optional_filters_to_null():
     intent = AssistantIntent.model_validate(
         {
+            "tipo_consulta": "buscar",
             "texto": "",
             "ciudad": "",
             "provincia": "",
