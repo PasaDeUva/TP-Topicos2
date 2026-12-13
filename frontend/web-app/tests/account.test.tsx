@@ -14,14 +14,48 @@ describe("account roles", () => {
     expect(await screen.findByText(/No hay organizadores/)).toBeTruthy();
   });
 
+  it("lets an authenticated account choose an installed Ollama model", async () => {
+    const available = {
+      modelos: ["llama3.2:latest", "qwen2.5:3b"],
+      modelo_predeterminado: "qwen2.5:3b",
+      modelo_seleccionado: null,
+    };
+    const saved = { ...available, modelo_seleccionado: "llama3.2:latest" };
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ account_id: "123", email: "admin@example.com", roles: [{ role: "administrador", status: "activo" }] }),
+      })
+      .mockResolvedValueOnce({ ok: true, json: async () => [] })
+      .mockResolvedValueOnce({ ok: true, json: async () => available })
+      .mockResolvedValueOnce({ ok: true, json: async () => saved });
+    vi.stubGlobal("fetch", fetchMock);
+    const user = userEvent.setup();
+    render(<AccountView token="account-token" onInvalidSession={vi.fn()} />);
+
+    await user.click(await screen.findByRole("button", { name: "Configuración del asistente" }));
+    expect(await screen.findByLabelText("Modelo local")).toBeTruthy();
+    await user.selectOptions(screen.getByLabelText("Modelo local"), "llama3.2:latest");
+    await user.click(screen.getByRole("button", { name: "Guardar modelo" }));
+
+    expect((await screen.findByRole("status")).textContent).toContain("Se guardó el modelo");
+    expect(fetchMock.mock.calls[2][0]).toBe("/asistente/modelos");
+    expect(fetchMock.mock.calls[2][1].headers.Authorization).toBe("Bearer account-token");
+    expect(fetchMock.mock.calls[3][0]).toBe("/asistente/modelo");
+    expect(fetchMock.mock.calls[3][1].method).toBe("PUT");
+    expect(JSON.parse(fetchMock.mock.calls[3][1].body)).toEqual({ modelo: "llama3.2:latest" });
+  });
+
   it("does not request the administrative list for a client", async () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ account_id: "123", email: "user@example.com", roles: [{ role: "cliente", status: "activo" }] }) });
     vi.stubGlobal("fetch", fetchMock);
     render(<AccountView token="token" onInvalidSession={vi.fn()} />);
     expect(await screen.findByText("cliente: activo")).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Administrar organizadores" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Configuración del asistente" })).toBeNull();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
   it("shows progress while requesting a role and the resulting status", async () => {
     let finish!: (value: object) => void;
     vi.stubGlobal("fetch", vi.fn()

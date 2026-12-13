@@ -67,6 +67,10 @@ h1 { font-size: clamp(2rem, 4vw, 3.2rem); letter-spacing: -.045em; line-height: 
 .account-page-header .lead { color: var(--muted); }
 .account-panel .account-details { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .account-panel .account-details p { background: transparent; padding: 0; color: var(--muted); font-size: .9rem; }
+.account-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; padding-bottom: 16px; border-bottom: 1px solid var(--border); }
+.account-tabs button[aria-pressed="true"] { border-color: var(--primary); background: #edf3fb; color: var(--ink); }
+.assistant-model-settings .field { max-width: 480px; }
+.assistant-model-settings .field-hint { margin-top: 8px; }
 .account-panel .role-list { display: flex; flex-wrap: wrap; gap: 10px; }
 .account-panel .role-list li { padding: 0; border: 0; }
 .admin-page h1 { margin: 10px 0; }
