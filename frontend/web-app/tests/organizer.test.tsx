@@ -265,6 +265,18 @@ describe("organizer eventForm helpers", () => {
 });
 
 describe("role guards and permissions error handling (#organizador, #editar, #admin)", () => {
+  it("shows the administration screen instead of account details for an active admin", async () => {
+    window.location.hash = "#admin";
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (url === "/auth/me") return { ok: true, json: async () => ({ account_id: "admin-1", email: "admin@example.com", roles: [{ role: "administrador", status: "activo" }] }) };
+      return { ok: true, json: async () => [] };
+    }));
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "Administración" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Administrar organizadores" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Roles de la cuenta" })).toBeNull();
+  });
+
   it("distinguishes permission check loading from 503 failure with Retry in #editar and #admin without rendering forms", async () => {
     window.location.hash = "#editar";
     let authCalls = 0;

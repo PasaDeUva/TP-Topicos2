@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import Footer from "./components/Footer";
 import Navbar from "./components/Navbar";
 import AccountView from "./features/account/AccountView";
+import OrganizerAdmin from "./features/account/OrganizerAdmin";
 import CatalogView from "./features/catalog/CatalogView";
 import EventDetailView from "./features/catalog/EventDetailView";
 import AssistantChat from "./AssistantChat";
@@ -558,7 +559,39 @@ export default function App() {
         </main>
       )}
 
-      {isAccountLayout && (
+      {route.kind === "cuenta" && session && !showRestoringState && (
+        <main className="account-page">
+          <a className="button-link back-link" href="#catalogo" onClick={() => navigate("#catalogo")}>
+            ← Volver
+          </a>
+          <div className="account-page-header">
+            <div>
+              <p className="eyebrow">Acceso y cuenta</p>
+              <h1>Mi cuenta</h1>
+              <p className="lead">Consultá tus datos, roles asociados y cerrá sesión.</p>
+            </div>
+            <button className="button button-secondary" type="button" disabled={busy} onClick={() => void signOut()}>
+              Cerrar sesión
+            </button>
+          </div>
+          <div className="panel account-panel">
+            <AccountView token={session.access_token} onInvalidSession={invalidateSession} onAccountChange={setAccount} />
+          </div>
+        </main>
+      )}
+
+      {route.kind === "admin" && session && !showRestoringState && hasActiveAdmin && (
+        <main className="account-page admin-page">
+          <p className="eyebrow">Panel de control</p>
+          <h1>Administración</h1>
+          <p className="lead">Gestioná las solicitudes de organizadores que pueden publicar eventos.</p>
+          <div className="panel">
+            <OrganizerAdmin token={session.access_token} onInvalidSession={invalidateSession} />
+          </div>
+        </main>
+      )}
+
+      {isAccountLayout && !(route.kind === "cuenta" && session && !showRestoringState) && !(route.kind === "admin" && session && !showRestoringState && hasActiveAdmin) && (
         <main className="page-layout">
           <aside className="intro">
             <span className="intro-line" aria-hidden="true" />

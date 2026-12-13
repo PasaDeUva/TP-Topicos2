@@ -59,6 +59,19 @@ h1 { font-size: clamp(2rem, 4vw, 3.2rem); letter-spacing: -.045em; line-height: 
 .account-details { margin: 0; display: grid; gap: 18px; }
 .account-details p { font-size: .9rem; overflow-wrap: anywhere; padding: 10px 12px; background: #f5f8fc; border-radius: 7px; line-height: 1.5; }
 .account-details p + p { color: var(--muted); font-size: .8rem; }
+.account-details p span, .account-details p strong { display: block; }
+.account-details p strong { margin-top: 6px; color: var(--ink); overflow-wrap: anywhere; }
+.account-page { width: 100%; max-width: 1120px; margin: 0 auto; padding: 48px 32px 80px; }
+.account-page-header { display: flex; justify-content: space-between; align-items: center; gap: 24px; margin: 32px 0; }
+.account-page-header h1 { margin: 10px 0; }
+.account-page-header .lead { color: var(--muted); }
+.account-panel .account-details { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.account-panel .account-details p { background: transparent; padding: 0; color: var(--muted); font-size: .9rem; }
+.account-panel .role-list { display: flex; flex-wrap: wrap; gap: 10px; }
+.account-panel .role-list li { padding: 0; border: 0; }
+.admin-page h1 { margin: 10px 0; }
+.admin-page > .lead { color: var(--muted); margin-bottom: 32px; }
+.admin-page .admin-section > .section-heading { margin-top: 0; padding-top: 0; border-top: 0; }
 .section-heading { margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--border); }
 .section-heading h3 { font-size: 1rem; }
 .role-list { list-style: none; margin: 16px 0 0; padding: 0; }
@@ -215,6 +228,9 @@ h1 { font-size: clamp(2rem, 4vw, 3.2rem); letter-spacing: -.045em; line-height: 
   .intro-line { margin-bottom: 16px; }
   .intro-note { display: none; }
   .panel { padding: 24px; }
+  .account-page { padding: 28px 20px 44px; }
+  .account-page-header { align-items: flex-start; flex-direction: column; }
+  .account-panel .account-details { grid-template-columns: 1fr; }
   .catalog-filters, .detail-hero, .editor-grid { grid-template-columns: 1fr; }
   .detail-hero { padding: 20px; }
   .app-footer { flex-direction: column; align-items: flex-start; padding: 20px; }
