@@ -156,6 +156,35 @@ async def test_catalogo_filtrosParcialesZonasArgentinaYLegacy(
     assert len(hasta_max.json()["eventos"]) == 3
 
 
+async def test_catalogo_ubicacion_ignora_tildes_sin_confundir_enie(client: AsyncClient):
+    for nombre, ciudad, provincia in [
+        ("Con tilde", "Córdoba", "Córdoba"),
+        ("Sin tilde", "Cordoba", "Cordoba"),
+        ("Con eñe", "Cañada", "Santa Fe"),
+        ("Sin eñe", "Canada", "Santa Fe"),
+    ]:
+        response = await client.post(
+            "/eventos",
+            json=evento_payload(nombre=nombre, ciudad=ciudad, provincia=provincia),
+        )
+        assert response.status_code == 201
+
+    for params in [
+        {"ciudad": "Córdoba", "provincia": "Córdoba"},
+        {"ciudad": "cordoba", "provincia": "cordoba"},
+        {"ciudad": "CÓRDOBA", "provincia": "cordoba"},
+        {"provincia": "Córdoba"},
+    ]:
+        response = await client.get("/eventos/catalogo", params=params)
+        assert response.status_code == 200
+        assert {event["nombre"] for event in response.json()["eventos"]} == {
+            "Con tilde", "Sin tilde"
+        }
+
+    response = await client.get("/eventos/catalogo", params={"ciudad": "Canada"})
+    assert [event["nombre"] for event in response.json()["eventos"]] == ["Sin eñe"]
+
+
 async def test_catalogo_paginacionOrdenYLimites(client: AsyncClient):
     for idx, day in enumerate([25, 10, 15], start=1):
         await client.post(
