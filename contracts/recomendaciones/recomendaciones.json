@@ -1,0 +1,23 @@
+{
+  "criterio": "preferencias",
+  "eventos": [
+    {
+      "id": "30246eed-6e32-4451-a5da-fd97eb1e039f",
+      "nombre": "La ciudad suena",
+      "descripcion": "Festival nocturno de música indie y electrónica junto al río.",
+      "fecha": "2026-12-19T20:00:00-03:00",
+      "ciudad": "Córdoba",
+      "provincia": "Córdoba",
+      "venue": "Centro Cultural del Puerto",
+      "imagen_url": null,
+      "modalidades": [
+        {
+          "id": "11111111-1111-1111-1111-111111111111",
+          "nombre": "General",
+          "tipo": "general"
+        }
+      ],
+      "score": 4
+    }
+  ]
+}
