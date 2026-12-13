@@ -11,6 +11,7 @@
 - [x] 2.2 Resolver fechas relativas con reloj y zona horaria definidos; probar lunes a jueves, viernes a domingo, cambio de mes y fecha explícita.
 - [x] 2.3 Implementar en Redis límites diarios atómicos y compartidos: tres respuestas completadas por cada control de IP y cookie anónima, y 30 configurables por cuenta autenticada, reiniciados a medianoche de Argentina; probar concurrencia, aclaraciones sin cargo, devolución ante error, IP compartida y fallo cerrado ante caída de Redis.
 - [ ] 2.4 Integrar recomendaciones autenticadas consumiendo el contrato del vertical Compras, sin volver a implementar preferencias ni ranking; probar aislamiento, sesión inválida y búsqueda pública sin historial. Bloqueada hasta que el contrato/servicio del vertical Compras esté disponible para integración.
+- [x] 2.5 Detectar internamente la intención `buscar` o `recomendar` y delegar las recomendaciones a un caso de uso inyectable; probar con un proveedor simulado solicitudes de visitantes, clientes, resultados vacíos y errores de autorización o disponibilidad, sin implementar preferencias ni ranking.
 
 ## 3. Interfaz web del chat
 

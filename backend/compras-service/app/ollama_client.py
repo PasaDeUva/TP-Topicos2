@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError, model_validator
 class AssistantIntent(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    tipo_consulta: Literal["buscar", "recomendar"]
     texto: str | None
     ciudad: str | None
     provincia: str | None
@@ -78,7 +79,10 @@ class OllamaClient:
             raise OllamaConfigurationError("Ollama settings are unavailable")
 
         system_prompt = (
-            "Clasifica la consulta y extrae solo filtros que la persona pidió "
+            "Clasifica tipo_consulta como buscar o recomendar. Usa recomendar "
+            "solo cuando la persona solicite recomendaciones personalizadas. "
+            "No accedas ni inventes preferencias o historial; solo clasifica la "
+            "consulta. Extrae solo filtros que la persona pidió "
             "explícitamente. No inventes eventos ni respondas con resultados. "
             "Devuelve solo el objeto solicitado por el esquema JSON. Los campos "
             "opcionales sin información deben ser null, nunca cadenas vacías. "
@@ -98,7 +102,7 @@ class OllamaClient:
             {
                 "role": "assistant",
                 "content": (
-                    '{"texto":"teatro",'
+                    '{"tipo_consulta":"buscar","texto":"teatro",'
                     '"ciudad":"Rosario","provincia":null,'
                     '"fecha_desde":"2027-01-18","fecha_hasta":"2027-01-18",'
                     '"periodo_relativo":null,"tipo_modalidad":null}'
@@ -111,10 +115,22 @@ class OllamaClient:
             {
                 "role": "assistant",
                 "content": (
-                    '{"texto":null,"ciudad":"Córdoba",'
+                    '{"tipo_consulta":"buscar","texto":null,"ciudad":"Córdoba",'
                     '"provincia":null,"fecha_desde":null,"fecha_hasta":null,'
                     '"periodo_relativo":"proximo_fin_de_semana",'
                     '"tipo_modalidad":null}'
+                ),
+            },
+            {
+                "role": "user",
+                "content": "Recomendame eventos según mis compras.",
+            },
+            {
+                "role": "assistant",
+                "content": (
+                    '{"tipo_consulta":"recomendar","texto":null,"ciudad":null,'
+                    '"provincia":null,"fecha_desde":null,"fecha_hasta":null,'
+                    '"periodo_relativo":null,"tipo_modalidad":null}'
                 ),
             },
             {"role": "user", "content": message},

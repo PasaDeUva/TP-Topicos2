@@ -10,9 +10,15 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from redis.asyncio import Redis
 
+from app.assistant_recommendations import (
+    RecommendationAccessDenied,
+    RecommendationProvider,
+    RecommendationProviderUnavailable,
+    RecommendationResult,
+)
 from app.assistant_store import (
     AssistantQuotaExceeded,
     AssistantRateLimitExceeded,
@@ -110,6 +116,11 @@ def get_ollama_client() -> OllamaClient:
         settings.ollama_model,
         settings.ollama_timeout_seconds,
     )
+
+
+def get_recommendation_provider() -> RecommendationProvider | None:
+    """The recommendations vertical supplies this provider when it is integrated."""
+    return None
 
 
 async def _current_account(
@@ -314,6 +325,9 @@ async def post_message(
     store: AssistantStore = Depends(get_assistant_store),
     ollama: OllamaClient = Depends(get_ollama_client),
     events: EventsClient = Depends(get_events_client),
+    recommendations: RecommendationProvider | None = Depends(
+        get_recommendation_provider
+    ),
 ):
     device_id = request.cookies.get(DEVICE_COOKIE)
     new_device = not device_id or len(device_id) > 128
@@ -380,7 +394,9 @@ async def post_message(
             )
         if state is None:
             raise HTTPException(status_code=404, detail="conversation not found")
-        intent = AssistantIntent.model_validate(state["intent"])
+        intent = AssistantIntent.model_validate(
+            {"tipo_consulta": "buscar", **state["intent"]}
+        )
         if payload.opcion is not None:
             if state.get("pending") != "option":
                 raise HTTPException(status_code=422, detail="unexpected option")
@@ -420,7 +436,27 @@ async def post_message(
                 }
             )
 
-    if intent.periodo_relativo == "proximo_fin_de_semana" and now.weekday() >= 4:
+    is_recommendation = intent.tipo_consulta == "recomendar"
+    if is_recommendation and account_id is None:
+        return respond(
+            "aclaracion",
+            "Para recomendaciones personalizadas, iniciá sesión como cliente.",
+        )
+    if is_recommendation and recommendations is None:
+        return respond(
+            "no_disponible",
+            (
+                "Las recomendaciones personalizadas todavía no están disponibles. "
+                "Probá de nuevo más tarde."
+            ),
+            status_code=503,
+        )
+
+    if (
+        not is_recommendation
+        and intent.periodo_relativo == "proximo_fin_de_semana"
+        and now.weekday() >= 4
+    ):
         conversation_id = uuid.uuid4()
         try:
             await store.save_conversation(
@@ -446,7 +482,7 @@ async def post_message(
             conversacion_id=conversation_id,
         )
 
-    if intent.ciudad is None and intent.provincia is None:
+    if not is_recommendation and intent.ciudad is None and intent.provincia is None:
         conversation_id = payload.conversacion_id or uuid.uuid4()
         if payload.conversacion_id is None:
             try:
@@ -491,6 +527,7 @@ async def post_message(
         )
 
     reservation: QuotaReservation | None = None
+    recommendation_result: RecommendationResult | None = None
     try:
         reservation = await store.reserve_daily_quota(
             account_id=str(account_id) if account_id else None,
@@ -509,7 +546,16 @@ async def post_message(
             filters["fecha_hasta"] = date_range[1].isoformat()
 
         correlation_id = request.headers.get("X-Correlation-Id", str(uuid.uuid4()))
-        catalog_events = await _search_catalog(events, filters, correlation_id, intent)
+        if is_recommendation:
+            assert account_id is not None and recommendations is not None
+            recommendation_result = RecommendationResult.model_validate(
+                await recommendations.recommend(account_id, now.date(), correlation_id)
+            )
+            catalog_events = recommendation_result.eventos
+        else:
+            catalog_events = await _search_catalog(
+                events, filters, correlation_id, intent
+            )
     except EventsCatalogQueryError:
         if reservation is not None:
             try:
@@ -523,6 +569,13 @@ async def post_message(
                 "de fechas y volvé a consultar."
             ),
         )
+    except RecommendationAccessDenied:
+        if reservation is not None:
+            try:
+                await store.release_reservation(reservation)
+            except AssistantStoreUnavailable:
+                pass
+        raise HTTPException(status_code=403, detail="client role required") from None
     except AssistantQuotaExceeded:
         return respond(
             "cuota_agotada",
@@ -534,7 +587,12 @@ async def post_message(
             reinicia_en=_next_midnight(now),
             status_code=429,
         )
-    except (AssistantStoreUnavailable, EventsServiceError):
+    except (
+        AssistantStoreUnavailable,
+        EventsServiceError,
+        RecommendationProviderUnavailable,
+        ValidationError,
+    ):
         if reservation is not None:
             try:
                 await store.release_reservation(reservation)
@@ -550,10 +608,29 @@ async def post_message(
     if not cards:
         return respond(
             "sin_resultados",
-            "No encontré eventos con esos criterios. Probá con otra fecha o ciudad.",
+            (
+                "No encontré recomendaciones para tu perfil. Probá más adelante."
+                if is_recommendation
+                else (
+                    "No encontré eventos con esos criterios. "
+                    "Probá con otra fecha o ciudad."
+                )
+            ),
         )
+    recommendation_messages = {
+        "preferencias": "Estas recomendaciones coinciden con tus preferencias.",
+        "historial": "Estas recomendaciones se basan en tus compras anteriores.",
+        "proximos": "Estos son los próximos eventos disponibles.",
+    }
     return respond(
         "resultados",
-        "Encontré estos eventos. Revisá el detalle para consultar disponibilidad.",
+        (
+            recommendation_messages[recommendation_result.criterio]
+            if recommendation_result is not None
+            else (
+                "Encontré estos eventos. Revisá el detalle para consultar "
+                "disponibilidad."
+            )
+        ),
         eventos=cards,
     )

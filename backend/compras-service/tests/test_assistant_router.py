@@ -9,6 +9,10 @@ from fastapi import HTTPException
 from httpx import ASGITransport, AsyncClient, MockTransport, Request, Response
 
 import app.assistant_router as assistant_router
+from app.assistant_recommendations import (
+    RecommendationAccessDenied,
+    RecommendationProviderUnavailable,
+)
 from app.assistant_store import AssistantStoreUnavailable, QuotaReservation
 from app.events_client import EventsCatalogQueryError, EventsClient, EventsServiceError
 from app.main import app
@@ -21,6 +25,7 @@ from app.ollama_client import (
 _GET_ASSISTANT_STORE = assistant_router.get_assistant_store
 _GET_OLLAMA_CLIENT = assistant_router.get_ollama_client
 _GET_EVENTS_CLIENT = assistant_router.get_events_client
+_GET_RECOMMENDATION_PROVIDER = assistant_router.get_recommendation_provider
 
 
 def _contracts_dir(name):
@@ -104,6 +109,19 @@ class FakeEvents:
         return self.result
 
 
+class FakeRecommendations:
+    def __init__(self, result=None, error=None):
+        self.result = result
+        self.error = error
+        self.calls = []
+
+    async def recommend(self, account_id, today, correlation_id):
+        self.calls.append((account_id, today, correlation_id))
+        if self.error:
+            raise self.error
+        return self.result
+
+
 class ExhaustedStore(FakeStore):
     async def reserve_daily_quota(self, **kwargs):
         from app.assistant_store import AssistantQuotaExceeded
@@ -125,6 +143,7 @@ class UnavailableStore(FakeStore):
 
 def _intent(**overrides):
     values = {
+        "tipo_consulta": "buscar",
         "texto": None,
         "ciudad": "Córdoba",
         "provincia": "Córdoba",
@@ -137,7 +156,7 @@ def _intent(**overrides):
     return AssistantIntent.model_validate(values)
 
 
-async def _client(monkeypatch, intent, events, store=None):
+async def _client(monkeypatch, intent, events, store=None, recommendations=None):
     fake_store = store or FakeStore()
     monkeypatch.setitem(
         app.dependency_overrides, _GET_ASSISTANT_STORE, lambda: fake_store
@@ -146,6 +165,11 @@ async def _client(monkeypatch, intent, events, store=None):
         app.dependency_overrides, _GET_OLLAMA_CLIENT, lambda: FakeOllama(intent)
     )
     monkeypatch.setitem(app.dependency_overrides, _GET_EVENTS_CLIENT, lambda: events)
+    monkeypatch.setitem(
+        app.dependency_overrides,
+        _GET_RECOMMENDATION_PROVIDER,
+        lambda: recommendations,
+    )
     client = AsyncClient(transport=ASGITransport(app=app), base_url="http://test")
     return client, fake_store
 
@@ -164,6 +188,184 @@ async def test_initial_message_returns_only_catalog_event_cards(monkeypatch):
     assert events.filters["ciudad"] == "Córdoba"
     assert len(store.reservations) == 1
     assert response.cookies.get(assistant_router.DEVICE_COOKIE)
+
+
+@pytest.mark.asyncio
+async def test_guest_recommendation_requests_sign_in_without_quota(monkeypatch):
+    provider = FakeRecommendations(
+        _contract_fixture("recommendations-response.json")
+    )
+    events = FakeEvents()
+    client, store = await _client(
+        monkeypatch,
+        _intent(tipo_consulta="recomendar"),
+        events,
+        recommendations=provider,
+    )
+
+    async with client:
+        response = await client.post(
+            "/asistente/mensajes",
+            json={"mensaje": "Recomendame eventos según mis compras"},
+        )
+
+    assert response.status_code == 200
+    assert response.json()["estado"] == "aclaracion"
+    assert "iniciá sesión" in response.json()["mensaje"]
+    assert provider.calls == []
+    assert store.reservations == []
+    assert events.calls == []
+
+
+@pytest.mark.asyncio
+async def test_invalid_session_cannot_request_personalized_recommendations(monkeypatch):
+    store = FakeStore()
+    ollama = FakeOllama(_intent(tipo_consulta="recomendar"))
+    events = FakeEvents()
+    provider = FakeRecommendations(_contract_fixture("recommendations-response.json"))
+    client, _ = await _client(
+        monkeypatch,
+        _intent(tipo_consulta="recomendar"),
+        events,
+        store=store,
+        recommendations=provider,
+    )
+
+    def reject_session():
+        raise HTTPException(status_code=401, detail="invalid session")
+
+    monkeypatch.setitem(
+        app.dependency_overrides, assistant_router._current_account, reject_session
+    )
+    monkeypatch.setitem(
+        app.dependency_overrides, _GET_OLLAMA_CLIENT, lambda: ollama
+    )
+
+    async with client:
+        response = await client.post(
+            "/asistente/mensajes",
+            headers={"Authorization": "Bearer invalid-token"},
+            json={"mensaje": "Recomendame eventos según mis compras"},
+        )
+
+    assert response.status_code == 401
+    assert ollama.calls == []
+    assert provider.calls == []
+    assert store.reservations == []
+    assert events.calls == []
+
+
+@pytest.mark.asyncio
+async def test_authenticated_recommendation_uses_verified_account_and_shared_contract(
+    monkeypatch,
+):
+    account_id = UUID("cc881608-9812-46b5-8d23-03d17e7e964e")
+    now = datetime(2026, 12, 12, 12, tzinfo=ZoneInfo("America/Argentina/Buenos_Aires"))
+    monkeypatch.setattr(assistant_router, "_local_now", lambda: now)
+    monkeypatch.setitem(
+        app.dependency_overrides, assistant_router._current_account, lambda: account_id
+    )
+    provider = FakeRecommendations(_contract_fixture("recommendations-response.json"))
+    events = FakeEvents()
+    client, store = await _client(
+        monkeypatch,
+        _intent(tipo_consulta="recomendar"),
+        events,
+        recommendations=provider,
+    )
+
+    async with client:
+        response = await client.post(
+            "/asistente/mensajes",
+            headers={"X-Correlation-Id": "corr-recommendation"},
+            json={"mensaje": "Recomendame eventos según mis compras"},
+        )
+
+    assert response.status_code == 200
+    assert response.json()["estado"] == "resultados"
+    assert response.json()["eventos"][0]["lugar"] == "Plaza Central"
+    assert provider.calls == [(account_id, now.date(), "corr-recommendation")]
+    assert events.calls == []
+    assert len(store.reservations) == 1
+
+
+@pytest.mark.asyncio
+async def test_authenticated_recommendation_without_matches_returns_empty_results(
+    monkeypatch,
+):
+    account_id = UUID("04ccf328-7ef7-4586-995f-c6289bb15343")
+    monkeypatch.setitem(
+        app.dependency_overrides, assistant_router._current_account, lambda: account_id
+    )
+    provider = FakeRecommendations({"criterio": "historial", "eventos": []})
+    client, store = await _client(
+        monkeypatch,
+        _intent(tipo_consulta="recomendar"),
+        FakeEvents(),
+        recommendations=provider,
+    )
+
+    async with client:
+        response = await client.post(
+            "/asistente/mensajes", json={"mensaje": "Recomendame eventos"}
+        )
+
+    assert response.status_code == 200
+    assert response.json()["estado"] == "sin_resultados"
+    assert response.json()["eventos"] == []
+    assert len(store.reservations) == 1
+
+
+@pytest.mark.asyncio
+async def test_recommendation_provider_authorization_error_is_not_leaked(monkeypatch):
+    account_id = UUID("cfae9d42-224b-4e4f-9bf6-85a89d3a21d1")
+    monkeypatch.setitem(
+        app.dependency_overrides, assistant_router._current_account, lambda: account_id
+    )
+    store = FakeStore()
+    provider = FakeRecommendations(error=RecommendationAccessDenied())
+    client, store = await _client(
+        monkeypatch,
+        _intent(tipo_consulta="recomendar"),
+        FakeEvents(),
+        store=store,
+        recommendations=provider,
+    )
+
+    async with client:
+        response = await client.post(
+            "/asistente/mensajes", json={"mensaje": "Recomendame eventos"}
+        )
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == "client role required"
+    assert store.released == store.reservations
+
+
+@pytest.mark.asyncio
+async def test_recommendation_provider_failure_releases_reserved_quota(monkeypatch):
+    account_id = UUID("4af65027-b151-4013-b07e-3d8ec7bbdc12")
+    monkeypatch.setitem(
+        app.dependency_overrides, assistant_router._current_account, lambda: account_id
+    )
+    store = FakeStore()
+    provider = FakeRecommendations(error=RecommendationProviderUnavailable())
+    client, store = await _client(
+        monkeypatch,
+        _intent(tipo_consulta="recomendar"),
+        FakeEvents(),
+        store=store,
+        recommendations=provider,
+    )
+
+    async with client:
+        response = await client.post(
+            "/asistente/mensajes", json={"mensaje": "Recomendame eventos"}
+        )
+
+    assert response.status_code == 503
+    assert response.json()["estado"] == "no_disponible"
+    assert store.released == store.reservations
 
 
 @pytest.mark.asyncio
@@ -343,6 +545,48 @@ async def test_weekend_choice_then_location_keeps_selected_dates(monkeypatch):
     assert events.filters["fecha_desde"] == "2026-12-18"
     assert events.filters["fecha_hasta"] == "2026-12-20"
     assert events.filters["ciudad"] == "Córdoba"
+
+
+@pytest.mark.asyncio
+async def test_legacy_conversation_without_query_type_resumes_as_search(monkeypatch):
+    now = datetime(2026, 12, 11, 12, tzinfo=ZoneInfo("America/Argentina/Buenos_Aires"))
+    monkeypatch.setattr(assistant_router, "_local_now", lambda: now)
+    events = FakeEvents()
+    client, store = await _client(
+        monkeypatch,
+        [
+            _intent(
+                ciudad=None, provincia=None, periodo_relativo="proximo_fin_de_semana"
+            ),
+            _intent(ciudad="Córdoba", provincia="Córdoba"),
+        ],
+        events,
+    )
+
+    async with client:
+        first = await client.post(
+            "/asistente/mensajes", json={"mensaje": "Eventos el próximo fin de semana"}
+        )
+        conversation_id = first.json()["conversacion_id"]
+        del store.conversations[conversation_id][1]["intent"]["tipo_consulta"]
+        second = await client.post(
+            "/asistente/mensajes",
+            json={"conversacion_id": conversation_id, "opcion": "siguiente"},
+        )
+        assert second.status_code == 200
+        assert second.json()["estado"] == "aclaracion"
+        saved_intent = store.conversations[conversation_id][1]["intent"]
+        assert saved_intent["tipo_consulta"] == "buscar"
+        third = await client.post(
+            "/asistente/mensajes",
+            json={"conversacion_id": conversation_id, "mensaje": "Córdoba"},
+        )
+
+    assert third.status_code == 200
+    assert third.json()["estado"] == "sin_resultados"
+    assert events.filters["ciudad"] == "Córdoba"
+    assert events.filters["fecha_desde"] == "2026-12-18"
+    assert len(store.reservations) == 1
 
 
 @pytest.mark.asyncio
