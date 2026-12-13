@@ -238,7 +238,7 @@ describe("public catalog, detail and protected navigation", () => {
     await user.type(screen.getByLabelText("Contraseña"), "password123");
     await user.click(screen.getByRole("button", { name: "Ingresar" }));
 
-    expect(await screen.findByRole("button", { name: "Flujo de compra disponible próximamente" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Continuar con la compra" })).toBeTruthy();
     expect(screen.getByRole("link", { name: /Cliente · Cuenta/ })).toBeTruthy();
 
     const calledUrls = fetchMock.mock.calls.map(([u]) => String(u));
@@ -471,5 +471,93 @@ describe("public catalog, detail and protected navigation", () => {
     expect(await screen.findByText("cliente@example.com")).toBeTruthy();
     expect(window.location.hash).toBe("#cuenta");
     replaceSpy.mockRestore();
+  });
+
+  it("validates numbered seat selection and advances to #compra only with active cliente role", async () => {
+    window.location.hash = "#eventos/ev-1";
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url === "/auth/me") {
+        return {
+          ok: true,
+          json: async () => ({
+            account_id: "c1",
+            email: "cliente@example.com",
+            roles: [{ role: "cliente", status: "activo" }],
+          }),
+        };
+      }
+      if (url === "/eventos/ev-1") {
+        return { ok: true, json: async () => DETAIL_RESPONSE };
+      }
+      if (url === "/eventos/ev-1/modalidades/m-gen/disponibilidad") {
+        return { ok: true, json: async () => ({ disponibles: 17 }) };
+      }
+      if (url === "/eventos/ev-1/modalidades/m-num/disponibilidad") {
+        return { ok: true, json: async () => ({ disponibles: 1 }) };
+      }
+      return { ok: false, status: 404, json: async () => ({}) };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    mocks.restore.mockResolvedValue({
+      access_token: "token-c1",
+      csrf_token: "csrf-1",
+      expires_in: 600,
+      generation: "g-c1",
+    });
+
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(await screen.findByLabelText(/Platea/));
+    await user.click(screen.getByRole("button", { name: "Continuar con la compra" }));
+    expect(await screen.findByRole("alert")).toMatchObject({
+      textContent: "Elegí un asiento para continuar.",
+    });
+    expect(window.location.hash).toBe("#eventos/ev-1");
+
+    await user.click(screen.getByRole("button", { name: "Asiento A1 libre" }));
+    await user.click(screen.getByRole("button", { name: "Continuar con la compra" }));
+
+    expect(await screen.findByRole("heading", { name: "Revisá tu entrada" })).toBeTruthy();
+    expect(window.location.hash).toBe("#compra");
+    expect(screen.getByText(/Platea A · Asiento A1/)).toBeTruthy();
+  });
+
+  it("blocks purchase continuation on #eventos/:id when account lacks active cliente role", async () => {
+    window.location.hash = "#eventos/ev-1";
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url === "/auth/me") {
+        return {
+          ok: true,
+          json: async () => ({
+            account_id: "org-1",
+            email: "org@example.com",
+            roles: [{ role: "organizador", status: "habilitado" }],
+          }),
+        };
+      }
+      if (url === "/eventos/ev-1") {
+        return { ok: true, json: async () => DETAIL_RESPONSE };
+      }
+      if (url === "/eventos/ev-1/modalidades/m-gen/disponibilidad") {
+        return { ok: true, json: async () => ({ disponibles: 17 }) };
+      }
+      if (url === "/eventos/ev-1/modalidades/m-num/disponibilidad") {
+        return { ok: true, json: async () => ({ disponibles: 1 }) };
+      }
+      return { ok: false, status: 404, json: async () => ({}) };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    mocks.restore.mockResolvedValue({
+      access_token: "token-org",
+      csrf_token: "csrf-org",
+      expires_in: 600,
+      generation: "g-org",
+    });
+
+    render(<App />);
+
+    expect(await screen.findByText(/Necesitás el rol de cliente activo para comprar entradas/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Continuar con la compra" })).toBeNull();
   });
 });
