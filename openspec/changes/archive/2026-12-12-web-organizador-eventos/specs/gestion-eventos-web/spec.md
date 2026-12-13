@@ -60,11 +60,11 @@ El cliente web MUST permitir crear eventos desde `#editar` enviando `POST /event
 - **THEN** ante `401` invalida la sesión hacia `#acceso`; ante `400`, `403` (rol deshabilitado/sin permisos) o `503` muestra un mensaje comprensible sin perder el contenido del formulario
 
 ### Requirement: Edición web de eventos en `#editar/:id`
-El cliente web MUST precargar en `#editar/:id` el evento propio mediante `GET /eventos/{id}` y guardar cambios con `PUT /eventos/{id}`, respetando la regla pareada de ubicación histórica, la preservación de `id` en modalidades existentes y el manejo de conflictos `409`.
+El cliente web MUST precargar en `#editar/:id` el evento propio mediante `GET /eventos/{id}` y guardar cambios con `PUT /eventos/{id}`, respetando la regla pareada de ubicación histórica, la preservación de `id` en modalidades existentes y de nombres exactos de sus sectores (incluidos espacios al final), y el manejo de conflictos `409`.
 
 #### Scenario: Edición exitosa preservando modalidad numerada existente
 - **WHEN** un organizador habilitado edita campos base o precios de una modalidad `general` o `numerado` existente (`id` presente)
-- **THEN** el cliente envía `PUT /eventos/{id}` conservando los `id` de modalidades existentes y los asientos originales de los sectores numerados, y vuelve a `#organizador` tras recibir `200 OK`
+- **THEN** el cliente envía `PUT /eventos/{id}` conservando los `id` de modalidades existentes, el nombre exacto de sus sectores existentes (incluso si tienen espacios al final) y los asientos originales de los sectores numerados, y vuelve a `#organizador` tras recibir `200 OK`
 
 #### Scenario: Edición de evento histórico sin ubicación vs evento con ubicación
 - **WHEN** el evento precargado no tiene ubicación previa (`ciudad` y `provincia` nulas) y el organizador deja ambos campos vacíos o completa ambos juntos, o cuando intenta borrar ubicación de un evento que ya la tenía o enviar solo uno de ambos campos
