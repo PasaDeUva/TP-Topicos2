@@ -101,7 +101,7 @@ describe("access forms", () => {
     await user.type(screen.getByLabelText("Email"), "user@example.com");
     await user.type(screen.getByLabelText("Contraseña"), "password123");
     await user.click(screen.getByRole("button", { name: "Ingresar" }));
-    expect((await screen.findByText("Email: user@example.com")).textContent).toBe("Email: user@example.com");
+    expect((await screen.findByText("user@example.com")).textContent).toBe("user@example.com");
     expect(JSON.stringify(localStorage)).not.toContain("access-secret");
     expect(JSON.stringify(sessionStorage)).not.toContain("access-secret");
   });

@@ -15,7 +15,6 @@ export default function Footer({ onNavigate }: Props) {
         <span>Ticket+</span>
       </a>
       <span>Eventos y entradas en un solo lugar.</span>
-      <span>Plataforma de eventos</span>
     </footer>
   );
 }

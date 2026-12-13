@@ -128,13 +128,13 @@ describe("account roles", () => {
     const { rerender } = render(<AccountView token="first-token" onInvalidSession={invalid} />);
     await user.click(await screen.findByRole("button", { name: "Solicitar rol organizador" }));
     rerender(<AccountView token="renewed-token" onInvalidSession={invalid} />);
-    expect(await screen.findByText(`Email: ${currentAccount.email}`)).toBeTruthy();
+    expect(await screen.findByText(currentAccount.email)).toBeTruthy();
     await act(async () => { finishRole({ ok: true, json: async () => ({ roles: [{ role: "organizador", status: "pendiente" }] }) }); });
-    expect(await screen.findByText(`Email: ${refreshedAccount.email}`)).toBeTruthy();
+    expect(await screen.findByText(refreshedAccount.email)).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledTimes(4);
     expect(fetchMock.mock.calls[3][1].headers.Authorization).toBe("Bearer renewed-token");
     expect(Boolean(screen.queryByText("organizador: pendiente"))).toBe(!accountChanged);
-    if (accountChanged) expect(screen.queryByText("Email: first@example.com")).toBeNull();
+    if (accountChanged) expect(screen.queryByText("first@example.com")).toBeNull();
     expect(invalid).not.toHaveBeenCalled();
   });
 });

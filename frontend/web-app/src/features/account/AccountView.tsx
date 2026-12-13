@@ -80,12 +80,11 @@ export default function AccountView({ token, onInvalidSession, onAccountChange }
   }
 
   return <section>
-    <div className="panel-heading"><h2>Mi cuenta</h2><p>Consultá los datos y roles asociados a tu cuenta.</p></div>
     {error && <p className="notice notice-error" role="alert">{error}</p>}
     {!account && !error && <p className="state" role="status">Cargando cuenta...</p>}
     {account && <>
-      <div className="account-details"><p>Email: {account.email}</p><p>Identificador: {account.account_id}</p></div>
-      <div className="section-heading"><h3>Roles</h3><p>Permisos asociados a tu cuenta.</p></div>
+      <div className="account-details"><p><span>Email</span><strong>{account.email}</strong></p><p><span>Identificador</span><strong>{account.account_id}</strong></p></div>
+      <div className="section-heading"><h3>Roles de la cuenta</h3><p>Permisos asociados a tu cuenta.</p></div>
       {account.roles.length === 0 ? <p className="empty-state">No hay roles asociados a tu cuenta.</p> : <ul className="role-list">{account.roles.map((item) => <li key={item.role}><span className="badge">{item.role}: {item.status}</span></li>)}</ul>}
       {!account.roles.some((item) => item.role === "organizador") && <p className="role-hint">El rol de organizador requiere habilitación después de solicitarlo.</p>}
       {busy && <p className="role-progress" role="status">Solicitando rol...</p>}

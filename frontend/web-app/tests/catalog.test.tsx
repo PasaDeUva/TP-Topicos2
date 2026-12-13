@@ -468,7 +468,7 @@ describe("public catalog, detail and protected navigation", () => {
     await user.type(screen.getByLabelText("Contraseña"), "password123");
     await user.click(screen.getByRole("button", { name: "Ingresar" }));
 
-    expect(await screen.findByText("Email: cliente@example.com")).toBeTruthy();
+    expect(await screen.findByText("cliente@example.com")).toBeTruthy();
     expect(window.location.hash).toBe("#cuenta");
     replaceSpy.mockRestore();
   });
