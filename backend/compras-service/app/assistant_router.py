@@ -106,7 +106,7 @@ class AssistantModelsResponse(BaseModel):
 class AssistantModelPreferenceIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    modelo: str | None = Field(default=None, min_length=1, max_length=200)
+    modelo: str | None = Field(min_length=1, max_length=200)
 
 
 @lru_cache(maxsize=1)
@@ -447,28 +447,29 @@ async def post_message(
             status_code=503,
         )
 
-    try:
-        selected_model = await store.get_model_preference()
-    except AssistantStoreUnavailable:
-        return respond(
-            "no_disponible",
-            "No pude cargar la configuración del modelo. Probá de nuevo.",
-            status_code=503,
-        )
-    if selected_model is not None:
+    if payload.mensaje is not None:
         try:
-            available_models = await ollama.list_models()
+            selected_model = await store.get_model_preference()
+            if selected_model is not None:
+                available_models = await ollama.list_models()
+                if selected_model not in available_models:
+                    return respond(
+                        "no_disponible",
+                        "El modelo configurado no está instalado. "
+                        "Contactá al administrador.",
+                        status_code=503,
+                    )
+                ollama = ollama.with_model(selected_model)
+        except AssistantStoreUnavailable:
+            return respond(
+                "no_disponible",
+                "No pude cargar la configuración del modelo. Probá de nuevo.",
+                status_code=503,
+            )
         except (OllamaConfigurationError, OllamaInvalidResponse, OllamaUnavailable):
             return respond(
                 "no_disponible", "No se pudo consultar Ollama.", status_code=503
             )
-        if selected_model not in available_models:
-            return respond(
-                "no_disponible",
-                "El modelo configurado no está instalado. Contactá al administrador.",
-                status_code=503,
-            )
-        ollama = ollama.with_model(selected_model)
 
     if payload.conversacion_id is None:
         assert payload.mensaje is not None

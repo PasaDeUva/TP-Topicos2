@@ -61,7 +61,7 @@ Content-Type: application/json
 {"modelo":"llama3.2:latest"}
 ```
 
-La selección se guarda globalmente y se aplica a todas las cuentas y visitantes. Si no hay selección se usa `OLLAMA_MODEL`. Un tag que ya no está instalado no se invoca y el administrador puede elegir otro.
+La selección se guarda globalmente y se aplica a todas las cuentas y visitantes. Si no hay selección se usa `OLLAMA_MODEL`. Un tag que ya no está instalado no se invoca; al consultar la configuración, se elimina la selección obsoleta si no cambió concurrentemente y se vuelve al predeterminado.
 
 ## Aclaraciones
 
