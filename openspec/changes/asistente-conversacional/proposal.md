@@ -7,7 +7,7 @@ La Etapa II incorpora un asistente conversacional para descubrir eventos en leng
 ## What Changes
 
 - Incorporar un asistente web (`#asistente`) y el endpoint `POST /asistente/mensajes` en un módulo separado de `compras-service`. El chat será público para búsquedas por ciudad y fechas; preferencias e historial solo se usarán con la sesión autenticada del cliente.
-- Usar una instancia local de Ollama configurada por quien levanta Docker Compose, con `qwen2.5:3b` como modelo predeterminado de la demo y override por `OLLAMA_MODEL`; las solicitudes de visitantes no usarán ni compartirán suscripciones personales.
+- Usar una instancia local compartida de Ollama; un administrador activo puede elegir desde la web un modelo instalado para todas las personas. Sin selección se utiliza `OLLAMA_MODEL`, cuyo valor predeterminado es `qwen2.5:3b`.
 - Permitir tres respuestas completadas diarias para visitantes, limitadas por IP y cookie aleatoria de dispositivo, y 30 por cuenta autenticada como valor inicial configurable. Los contadores se reinician a medianoche de Argentina; al agotar la cuota de visitante se solicita iniciar sesión.
 - No descontar cuota por aclaraciones ni errores sin respuesta; aplicar un limitador de ráfagas independiente.
 - Presentar tarjetas de eventos con enlaces al detalle; la disponibilidad se consulta en el detalle y no se promete en el chat sin verificarla.

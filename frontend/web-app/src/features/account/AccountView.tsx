@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { getAccount, IdentityError, requestRole, type Account, type Role } from "../../api/identity";
+import AssistantModelSettings from "./AssistantModelSettings";
 import OrganizerAdmin from "./OrganizerAdmin";
 
 type Props = {
@@ -9,6 +10,7 @@ type Props = {
 };
 
 export default function AccountView({ token, onInvalidSession, onAccountChange }: Props) {
+  const [activeSection, setActiveSection] = useState<"account" | "assistant">("account");
   const [revision, setRevision] = useState(0);
   const [snapshot, setSnapshot] = useState<{ token: string; revision: number; account: Account } | null>(null);
   const [failure, setFailure] = useState<{ token: string; revision: number; message: string } | null>(null);
@@ -83,6 +85,25 @@ export default function AccountView({ token, onInvalidSession, onAccountChange }
     {error && <p className="notice notice-error" role="alert">{error}</p>}
     {!account && !error && <p className="state" role="status">Cargando cuenta...</p>}
     {account && <>
+      <div className="account-tabs" role="group" aria-label="Secciones de cuenta">
+        <button
+          className="button button-secondary"
+          type="button"
+          aria-pressed={activeSection === "account"}
+          onClick={() => setActiveSection("account")}
+        >
+          Mi cuenta
+        </button>
+        {account.roles.some((item) => item.role === "administrador" && item.status === "activo") && <button
+          className="button button-secondary"
+          type="button"
+          aria-pressed={activeSection === "assistant"}
+          onClick={() => setActiveSection("assistant")}
+        >
+          Configuración del asistente
+        </button>}
+      </div>
+      {activeSection === "account" || !account.roles.some((item) => item.role === "administrador" && item.status === "activo") ? <>
       <div className="account-details"><p><span>Email</span><strong>{account.email}</strong></p><p><span>Identificador</span><strong>{account.account_id}</strong></p></div>
       <div className="section-heading"><h3>Roles de la cuenta</h3><p>Permisos asociados a tu cuenta.</p></div>
       {account.roles.length === 0 ? <p className="empty-state">No hay roles asociados a tu cuenta.</p> : <ul className="role-list">{account.roles.map((item) => <li key={item.role}><span className="badge">{item.role}: {item.status}</span></li>)}</ul>}
@@ -94,6 +115,14 @@ export default function AccountView({ token, onInvalidSession, onAccountChange }
       )}
       </div>
       {account.roles.some((item) => item.role === "administrador" && item.status === "activo") && <OrganizerAdmin token={token} onInvalidSession={onInvalidSession} />}
+      </> : (
+        <AssistantModelSettings
+          key={`${account.account_id}:${token}`}
+          accountId={account.account_id}
+          token={token}
+          onInvalidSession={onInvalidSession}
+        />
+      )}
     </>}
   </section>;
 }

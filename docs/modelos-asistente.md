@@ -1,6 +1,6 @@
 # Opciones de modelos para el asistente
 
-Esta guía prepara la ejecución local del asistente para la presentación. Quien inicia Ticket+ instala Ollama en su máquina, descarga el modelo y configura la URL del servicio y el tag elegido; el contenedor de Compras se conecta a esa instancia compartida. Compras y Compose exponen la URL, el tag y el timeout configurables; el adaptador interpreta consultas mediante JSON estructurado. Los visitantes no conectan ni comparten sus suscripciones personales.
+Esta guía prepara la ejecución local del asistente para la presentación. Quien inicia Ticket+ instala Ollama en su máquina y configura la URL de esa instancia; el contenedor de Compras obtiene de Ollama los tags instalados. Un administrador activo puede elegir en **Mi cuenta → Configuración del asistente** el modelo compartido por todos los usuarios.
 
 ## Candidatos para la presentación
 
@@ -17,10 +17,10 @@ Ollama es el programa que ejecuta modelos locales; Qwen, Llama y GLM son familia
 
 ## Qué deberá configurar quien administre la demostración
 
-La implementación deberá documentar los nombres concretos de las variables y los pasos para configurar el servicio local. Como mínimo, la persona que levante el entorno necesitará:
+La persona que levanta el entorno prepara Ollama y su URL. `OLLAMA_MODEL` configura el modelo predeterminado cuando el administrador no seleccionó otro. Como mínimo:
 
 1. Instalar Ollama en la máquina que ejecuta Compose y descargar el tag de modelo elegido.
-2. En el `.env` local, configurar la URL y el tag elegido. Para Docker Desktop:
+2. En el `.env` local, configurar la URL y el modelo predeterminado de respaldo. Para Docker Desktop:
 
    ```dotenv
     OLLAMA_BASE_URL=http://host.docker.internal:11434
@@ -28,7 +28,7 @@ La implementación deberá documentar los nombres concretos de las variables y l
     OLLAMA_TIMEOUT_SECONDS=60
    ```
 
-   Compose usa `qwen2.5:3b` por defecto; cambiá el tag solo por otra variante instalada y evaluada.
+   Compose usa `qwen2.5:3b` por defecto. El administrador puede elegir otro tag instalado para todos los usuarios.
 3. Ollama debe aceptar conexiones desde Docker. Su valor por defecto suele escuchar solo en loopback; si se cambia el bind para permitir el acceso del contenedor, limitar el puerto 11434 al entorno local mediante el firewall y no exponerlo a redes públicas.
 4. Ejecutar una comprobación de conectividad y una consulta en español antes de la presentación; medir latencia con los demás servicios activos. El timeout de la solicitud se puede ajustar con `OLLAMA_TIMEOUT_SECONDS`.
 5. Verificar el comportamiento cuando Ollama no responde. CI usa un adaptador simulado y no depende de Ollama, descargas, GPU ni servicios externos.

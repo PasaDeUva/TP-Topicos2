@@ -32,6 +32,67 @@ export type AssistantRequest =
   | { conversacion_id: string; mensaje: string }
   | { conversacion_id: string; opcion: string };
 
+export type AssistantModels = {
+  modelos: string[];
+  modelo_predeterminado: string;
+  modelo_seleccionado: string | null;
+};
+
+export class AssistantModelsError extends Error {
+  constructor(public readonly status: number) {
+    super("Assistant model settings request failed");
+  }
+}
+
+function isAssistantModels(value: unknown): value is AssistantModels {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Partial<AssistantModels>;
+  return (
+    Array.isArray(candidate.modelos) &&
+    candidate.modelos.every((model) => typeof model === "string") &&
+    typeof candidate.modelo_predeterminado === "string" &&
+    (candidate.modelo_seleccionado === null ||
+      typeof candidate.modelo_seleccionado === "string")
+  );
+}
+
+async function readAssistantModels(response: Response): Promise<AssistantModels> {
+  if (!response.ok) throw new AssistantModelsError(response.status);
+  const body: unknown = await response.json();
+  if (!isAssistantModels(body)) throw new AssistantModelsError(response.status);
+  return body;
+}
+
+export async function getAssistantModels(
+  accessToken: string,
+  signal?: AbortSignal,
+): Promise<AssistantModels> {
+  const response = await fetch("/asistente/modelos", {
+    credentials: "include",
+    headers: { Authorization: `Bearer ${accessToken}` },
+    signal,
+  });
+  return readAssistantModels(response);
+}
+
+export async function setAssistantModel(
+  accessToken: string,
+  model: string | null,
+  signal?: AbortSignal,
+): Promise<AssistantModels> {
+  const response = await fetch("/asistente/modelo", {
+    method: "PUT",
+    credentials: "include",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ modelo: model }),
+    signal,
+  });
+  return readAssistantModels(response);
+}
+
 const states = new Set<AssistantResponse["estado"]>([
   "resultados",
   "aclaracion",
