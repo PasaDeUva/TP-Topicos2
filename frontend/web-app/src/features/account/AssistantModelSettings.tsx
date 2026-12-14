@@ -30,6 +30,13 @@ export default function AssistantModelSettings({
   const requestKey = `${accountId}:${token}`;
   const models = snapshot?.key === requestKey ? snapshot.value : null;
 
+  function refreshModels() {
+    setSnapshot(null);
+    setError("");
+    setNotice("");
+    setRevision((value) => value + 1);
+  }
+
   useEffect(() => {
     const controller = new AbortController();
     activeRequest.current = controller;
@@ -92,10 +99,7 @@ export default function AssistantModelSettings({
         <button
           className="button button-secondary"
           type="button"
-          onClick={() => {
-            setError("");
-            setRevision((value) => value + 1);
-          }}
+          onClick={refreshModels}
         >
           Reintentar
         </button>
@@ -116,9 +120,14 @@ export default function AssistantModelSettings({
         <p>Elegí el modelo instalado en Ollama que usarán todos los usuarios.</p>
       </div>
       {models.modelos.length === 0 ? (
-        <p className="notice notice-error" role="alert">
-          Ollama no tiene modelos instalados. Descargá uno y volvé a intentar.
-        </p>
+        <>
+          <p className="notice notice-error" role="alert">
+            Ollama no tiene modelos instalados. Descargá uno y volvé a intentar.
+          </p>
+          <button className="button button-secondary" type="button" onClick={refreshModels}>
+            Actualizar modelos
+          </button>
+        </>
       ) : (
         <>
           <label className="field" htmlFor="assistant-model">
@@ -130,6 +139,7 @@ export default function AssistantModelSettings({
               onChange={(event) => {
                 setSelection(event.target.value);
                 setNotice("");
+                setError("");
               }}
             >
               <option value="">Predeterminado ({models.modelo_predeterminado})</option>
@@ -153,7 +163,12 @@ export default function AssistantModelSettings({
               {busy ? "Guardando..." : "Guardar modelo"}
             </button>
           </div>
-          {error && <p className="notice notice-error" role="alert">{error}</p>}
+          {error && <>
+            <p className="notice notice-error" role="alert">{error}</p>
+            <button className="button button-secondary" type="button" onClick={refreshModels}>
+              Actualizar modelos
+            </button>
+          </>}
           {notice && <p className="notice notice-success" role="status">{notice}</p>}
         </>
       )}
