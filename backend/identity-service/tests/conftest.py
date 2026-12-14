@@ -5,6 +5,15 @@ from pathlib import Path
 import pytest
 from sqlalchemy.engine import make_url
 
+from app.rate_limit import rate_limiter
+
+
+@pytest.fixture(autouse=True)
+def reset_rate_limiter():
+    rate_limiter.reset()
+    yield
+    rate_limiter.reset()
+
 
 @pytest.fixture(scope="session", autouse=True)
 def migrate_identity_test_database():

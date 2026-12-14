@@ -23,10 +23,29 @@ class EventsClient:
         base_url: str,
         timeout: float,
         transport: httpx.AsyncBaseTransport | None = None,
+        service_id: str | None = None,
+        service_token: str | None = None,
     ) -> None:
         self._base_url = base_url
         self._timeout = timeout
         self._transport = transport
+        self._service_id = service_id
+        self._service_token = service_token
+
+    def _reservation_headers(
+        self,
+        correlation_id: str | None = None,
+        idempotency_key: str | None = None,
+    ) -> dict[str, str]:
+        headers: dict[str, str] = {}
+        if correlation_id:
+            headers["X-Correlation-Id"] = correlation_id
+        if idempotency_key:
+            headers["Idempotency-Key"] = idempotency_key
+        if self._service_id and self._service_token:
+            headers["X-Service-Id"] = self._service_id
+            headers["X-Service-Token"] = self._service_token
+        return headers
 
     async def obtener_evento(
         self, evento_id: uuid.UUID, correlation_id: str
@@ -95,11 +114,7 @@ class EventsClient:
         correlation_id: str | None = None,
     ) -> uuid.UUID:
         """Reserva una entrada o asiento en events-service."""
-        headers = {}
-        if correlation_id:
-            headers["X-Correlation-Id"] = correlation_id
-        if idempotency_key:
-            headers["Idempotency-Key"] = idempotency_key
+        headers = self._reservation_headers(correlation_id, idempotency_key)
 
         body = {}
         if asiento_id:
@@ -142,9 +157,7 @@ class EventsClient:
         correlation_id: str | None = None,
     ) -> bool:
         """Confirma una reserva en events-service."""
-        headers = {}
-        if correlation_id:
-            headers["X-Correlation-Id"] = correlation_id
+        headers = self._reservation_headers(correlation_id)
 
         try:
             async with httpx.AsyncClient(
@@ -179,9 +192,7 @@ class EventsClient:
         correlation_id: str | None = None,
     ) -> bool:
         """Libera una reserva en events-service (compensación)."""
-        headers = {}
-        if correlation_id:
-            headers["X-Correlation-Id"] = correlation_id
+        headers = self._reservation_headers(correlation_id)
 
         try:
             async with httpx.AsyncClient(
@@ -237,4 +248,9 @@ class EventsClient:
 
 
 def get_events_client() -> EventsClient:
-    return EventsClient(settings.events_service_url, settings.events_timeout_seconds)
+    return EventsClient(
+        settings.events_service_url,
+        settings.events_timeout_seconds,
+        service_id=settings.events_service_id,
+        service_token=settings.events_reservations_service_token,
+    )

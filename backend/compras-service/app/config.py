@@ -6,6 +6,8 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://compras:compras@localhost:5432/compras_db"
     events_service_url: str = "http://localhost:8001"
     events_timeout_seconds: float = 0.8
+    events_service_id: str = "purchases"
+    events_reservations_service_token: str = ""
     ollama_base_url: str = "http://host.docker.internal:11434"
     ollama_model: str = "qwen2.5:3b"
     ollama_timeout_seconds: float = 60.0

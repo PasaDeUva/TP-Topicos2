@@ -17,6 +17,7 @@ from app.accounts import create_account
 from app.database import get_session
 from app.models import ACCOUNT_EMAIL_CONSTRAINT, Account, RoleAssignment, Session as LoginSession
 from app.observability import request_log
+from app.rate_limit import enforce_auth_rate_limit
 from app.schemas import (
     AccountOut, AccountRolesOut, CsrfOut, ErrorOut, Login, OrganizerStatus, OrganizerStatusOut,
     PASSWORD_MIN_LENGTH, RefreshRequest, Registration, RoleOut, RoleRequest, RolesOut, TokenOut, WebLoginOut, WebTokenOut, OrganizerOut, SessionVerifyRequest, SessionVerifyOut,
@@ -51,7 +52,19 @@ def invalid_request(request: Request, exc: RequestValidationError):
     return JSONResponse(status_code=400, content={"code": "invalid_request", "message": "Invalid request"})
 
 
-@app.post("/auth/register", response_model=AccountOut, status_code=201, responses={400: {"model": ErrorOut}, 409: {"model": ErrorOut}})
+def limit_register(request: Request) -> None:
+    enforce_auth_rate_limit(request, "register")
+
+
+def limit_login(payload: Login, request: Request) -> None:
+    enforce_auth_rate_limit(request, "login", email=payload.email)
+
+
+def limit_web_login(payload: Login, request: Request) -> None:
+    enforce_auth_rate_limit(request, "web_login", email=payload.email)
+
+
+@app.post("/auth/register", response_model=AccountOut, status_code=201, dependencies=[Depends(limit_register)], responses={400: {"model": ErrorOut}, 409: {"model": ErrorOut}, 429: {"model": ErrorOut}})
 def register(payload: Registration, session: Session = Depends(get_session)):
     try:
         account = create_account(session, payload.email, payload.password)
@@ -68,8 +81,10 @@ def register(payload: Registration, session: Session = Depends(get_session)):
 
 @app.exception_handler(HTTPException)
 def http_error(request: Request, exc: HTTPException):
-    headers = {"Cache-Control": "no-store"} if request.url.path.startswith("/auth/web/") else None
-    return JSONResponse(status_code=exc.status_code, content={"code": exc.detail, "message": "Request rejected"}, headers=headers)
+    headers = dict(exc.headers) if exc.headers else {}
+    if request.url.path.startswith("/auth/web/"):
+        headers["Cache-Control"] = "no-store"
+    return JSONResponse(status_code=exc.status_code, content={"code": exc.detail, "message": "Request rejected"}, headers=headers or None)
 
 
 def verified_account(token: str, session: Session) -> Account:
@@ -92,7 +107,7 @@ def current_account(credentials: HTTPAuthorizationCredentials | None = Depends(b
     return verified_account(credentials.credentials, session)
 
 
-@app.post("/auth/login", response_model=TokenOut, responses={400: {"model": ErrorOut}, 401: {"model": ErrorOut}})
+@app.post("/auth/login", response_model=TokenOut, dependencies=[Depends(limit_login)], responses={400: {"model": ErrorOut}, 401: {"model": ErrorOut}, 429: {"model": ErrorOut}})
 def login(payload: Login, session: Session = Depends(get_session)):
     return start_session(session, payload.email, payload.password)
 
@@ -113,7 +128,7 @@ def web_openapi(*, cookie: bool, csrf: bool, origin_required: bool, set_cookie: 
     return {"parameters": parameters, "responses": {status: {"headers": headers}}}
 
 
-@app.post("/auth/web/login", response_model=WebLoginOut, responses={400: {"model": ErrorOut, "description": "Invalid request"}, 401: {"model": ErrorOut, "description": "Invalid credentials"}, 403: {"model": ErrorOut, "description": "Origin not allowed"}, 503: {"model": ErrorOut, "description": "Web session configuration unavailable"}}, openapi_extra=web_openapi(cookie=False, csrf=False, origin_required=True, set_cookie=True))
+@app.post("/auth/web/login", response_model=WebLoginOut, dependencies=[Depends(limit_web_login)], responses={400: {"model": ErrorOut, "description": "Invalid request"}, 401: {"model": ErrorOut, "description": "Invalid credentials"}, 403: {"model": ErrorOut, "description": "Origin not allowed"}, 429: {"model": ErrorOut, "description": "Too many requests"}, 503: {"model": ErrorOut, "description": "Web session configuration unavailable"}}, openapi_extra=web_openapi(cookie=False, csrf=False, origin_required=True, set_cookie=True))
 def web_login(payload: Login, request: Request, response: Response, session: Session = Depends(get_session)):
     try:
         config = load_web_session_config()
