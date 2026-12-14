@@ -128,6 +128,19 @@ docker compose up -d --build --wait web-app
 
 Cada servicio ejecuta automáticamente sus migraciones de base de datos pendientes (`alembic upgrade head`) al arrancar el contenedor.
 
+### Asistente Conversacional (Ollama)
+
+El asistente de `compras-service` utiliza Ollama para interpretar consultas. Podés elegir entre dos modos mediante configuración en `.env` (ver `.env.example`):
+
+- **Modo local (predeterminado, sin perfil):** requiere tener Ollama instalado en la máquina host y el modelo descargado (`ollama pull qwen2.5:3b`). `compras-service` usa `OLLAMA_BASE_URL=http://host.docker.internal:11434`.
+- **Modo contenedor (perfil `ollama`):** evita instalar Ollama en el host. Configurá en `.env`:
+  ```env
+  COMPOSE_PROFILES=ollama
+  OLLAMA_BASE_URL=http://ollama:11434
+  OLLAMA_TIMEOUT_SECONDS=120
+  ```
+  *(O ejecutá `docker compose --profile ollama up -d` con `OLLAMA_BASE_URL=http://ollama:11434`)*. Al iniciar el perfil, `ollama-init` descarga automáticamente el modelo indicado en `OLLAMA_MODEL` (por defecto `qwen2.5:3b`) en el volumen persistente `ollama-data` si aún no existe. En Docker Desktop sin passthrough de GPU, el modelo corre en CPU, por lo que se recomienda subir `OLLAMA_TIMEOUT_SECONDS` (por ejemplo a `120`) y configurar `OLLAMA_HOST_PORT` si necesitás cambiar el puerto `11434` en el host.
+
 ### Detener el entorno
 
 Para detener los contenedores conservando las bases de datos y las claves criptográficas:

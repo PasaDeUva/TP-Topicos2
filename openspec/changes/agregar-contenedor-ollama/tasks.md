@@ -2,10 +2,10 @@
 
 ## 1. Perfil Ollama en Docker Compose
 
-- [ ] 1.1 Agregar el servicio `ollama` con `profiles: ["ollama"]`, volumen `ollama-data`, healthcheck (`ollama list`) y puerto `${OLLAMA_HOST_PORT:-11434}:11434` en `compose.yaml`; verificar con `docker compose config` (sin el perfil, `ollama` no se incluye) y `docker compose --profile ollama config` (sí se incluye).
-- [ ] 1.2 Agregar el servicio one-shot `ollama-init` con `profiles: ["ollama"]` dependiente de `ollama` saludable que descargue `${OLLAMA_MODEL:-qwen2.5:3b}` solo si no existe; verificar con `docker compose --profile ollama config` y comprobando que un segundo arranque omite la descarga.
-- [ ] 1.3 Verificar que `compras-service` mantiene `OLLAMA_BASE_URL` configurable en `compose.yaml` (fallback `http://host.docker.internal:11434` sin perfil y `http://ollama:11434` cuando se configura con el perfil `ollama`) probando una consulta en `POST /asistente/mensajes`.
+- [x] 1.1 Agregar el servicio `ollama` con `profiles: ["ollama"]`, volumen `ollama-data`, healthcheck (`ollama list`) y puerto `${OLLAMA_HOST_PORT:-11434}:11434` en `compose.yaml`; verificar con `docker compose config` (sin el perfil, `ollama` no se incluye) y `docker compose --profile ollama config` (sí se incluye).
+- [x] 1.2 Agregar el servicio one-shot `ollama-init` con `profiles: ["ollama"]` dependiente de `ollama` saludable que descargue `${OLLAMA_MODEL:-qwen2.5:3b}` solo si no existe; verificar con `docker compose --profile ollama config` y comprobando que un segundo arranque omite la descarga.
+- [x] 1.3 Verificar que `compras-service` mantiene `OLLAMA_BASE_URL` configurable en `compose.yaml` (fallback `http://host.docker.internal:11434` sin perfil y `http://ollama:11434` cuando se configura con el perfil `ollama`) probando una consulta en `POST /asistente/mensajes`.
 
 ## 2. Configuración y Documentación
 
-- [ ] 2.1 Documentar en `.env.example` y `README.md` cómo elegir entre modo local y modo contenedor mediante `COMPOSE_PROFILES=ollama` y `OLLAMA_BASE_URL`, junto con `OLLAMA_MODEL`, `OLLAMA_TIMEOUT_SECONDS` y `OLLAMA_HOST_PORT`; verificar que los nombres de variables coincidan con `compose.yaml`.
+- [x] 2.1 Documentar en `.env.example` y `README.md` cómo elegir entre modo local y modo contenedor mediante `COMPOSE_PROFILES=ollama` y `OLLAMA_BASE_URL`, junto con `OLLAMA_MODEL`, `OLLAMA_TIMEOUT_SECONDS` y `OLLAMA_HOST_PORT`; verificar que los nombres de variables coincidan con `compose.yaml`.
