@@ -81,34 +81,71 @@ def propiedad_y_baja_logica(ctx: E2EContext):
 def inventario_y_reservas(ctx: E2EContext):
     event = ctx.create_event(cupo=10)
     base = f"/eventos/{event['id']}/modalidades/{event['modalidades'][0]['id']}"
+    svc_headers = {
+        "X-Service-Id": "purchases",
+        "X-Service-Token": ctx.reservations_secret,
+    }
 
     def disponibles() -> int:
         return ctx.request("events", "GET", f"{base}/disponibilidad")["disponibles"]
 
     assert disponibles() == 10
 
+    ctx.request("events", "POST", f"{base}/reservas", {}, expected=401)
+
     clave = {"Idempotency-Key": f"reserva-{uuid.uuid4().hex[:8]}"}
     reserva = ctx.request(
-        "events", "POST", f"{base}/reservas", {}, headers=clave, expected=201
+        "events",
+        "POST",
+        f"{base}/reservas",
+        {},
+        headers={**svc_headers, **clave},
+        expected=201,
     )["reserva_id"]
     assert disponibles() == 9
 
     repetida = ctx.request(
-        "events", "POST", f"{base}/reservas", {}, headers=clave, expected=200
+        "events",
+        "POST",
+        f"{base}/reservas",
+        {},
+        headers={**svc_headers, **clave},
+        expected=200,
     )
     assert repetida["reserva_id"] == reserva
     assert disponibles() == 9
 
     confirmada = ctx.request(
-        "events", "POST", f"{base}/reservas/{reserva}/confirmar", expected=200
+        "events",
+        "POST",
+        f"{base}/reservas/{reserva}/confirmar",
+        headers=svc_headers,
+        expected=200,
     )
     assert confirmada["status"] == "confirmada"
-    ctx.request("events", "DELETE", f"{base}/reservas/{reserva}", expected=409)
+    ctx.request(
+        "events",
+        "DELETE",
+        f"{base}/reservas/{reserva}",
+        headers=svc_headers,
+        expected=409,
+    )
 
-    otra = ctx.request("events", "POST", f"{base}/reservas", {}, expected=201)
+    otra = ctx.request(
+        "events",
+        "POST",
+        f"{base}/reservas",
+        {},
+        headers=svc_headers,
+        expected=201,
+    )
     assert disponibles() == 8
     liberada = ctx.request(
-        "events", "DELETE", f"{base}/reservas/{otra['reserva_id']}", expected=200
+        "events",
+        "DELETE",
+        f"{base}/reservas/{otra['reserva_id']}",
+        headers=svc_headers,
+        expected=200,
     )
     assert liberada["status"] == "liberada"
     assert disponibles() == 9
@@ -118,6 +155,7 @@ def inventario_y_reservas(ctx: E2EContext):
         "POST",
         f"/eventos/{uuid.uuid4()}/modalidades/{uuid.uuid4()}/reservas",
         {},
+        headers=svc_headers,
         expected=404,
     )
 

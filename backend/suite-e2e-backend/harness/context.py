@@ -23,6 +23,7 @@ class E2EContext:
     events_secret: str
     purchases_secret: str
     csrf_secret: str
+    reservations_secret: str = ""
     rollback_ref: str | None = None
     state: dict = field(default_factory=dict)
 
@@ -105,6 +106,7 @@ class E2EContext:
             self.admin_password,
             self.events_secret,
             self.purchases_secret,
+            self.reservations_secret,
             self.csrf_secret,
             self.admin_token,
         ]

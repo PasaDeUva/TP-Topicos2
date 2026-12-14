@@ -34,13 +34,24 @@ def load_rate_limit_config() -> RateLimitConfig:
 class SlidingWindowRateLimiter:
     """Thread-safe in-memory sliding-window rate limiter."""
 
-    def __init__(self) -> None:
+    def __init__(self, max_buckets: int = 10000) -> None:
         self._lock = threading.Lock()
         self._buckets: dict[str, deque[float]] = {}
+        self._max_buckets = max_buckets
 
     def reset(self) -> None:
         with self._lock:
             self._buckets.clear()
+
+    def _prune_expired(self, cutoff: float) -> None:
+        stale_keys = []
+        for key, bucket in self._buckets.items():
+            while bucket and bucket[0] <= cutoff:
+                bucket.popleft()
+            if not bucket:
+                stale_keys.append(key)
+        for key in stale_keys:
+            del self._buckets[key]
 
     def check_and_record(
         self,
@@ -53,6 +64,8 @@ class SlidingWindowRateLimiter:
         current = time.monotonic() if now is None else now
         cutoff = current - window_seconds
         with self._lock:
+            if len(self._buckets) >= self._max_buckets:
+                self._prune_expired(cutoff)
             for key in keys:
                 bucket = self._buckets.get(key)
                 if bucket is not None:

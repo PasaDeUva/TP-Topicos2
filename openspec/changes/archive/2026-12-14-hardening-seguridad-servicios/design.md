@@ -29,7 +29,7 @@ Actualmente:
 ## Decisions
 
 ### 1. Autenticación de servicio en reservas (`events-service` ↔ `compras-service`)
-- **Decisión**: Validar localmente en `events-service` los headers `X-Service-Id` y `X-Service-Token` mediante una dependencia FastAPI (`authorize_reservations_service`) usando `secrets.compare_digest` contra credenciales configuradas por entorno (ej. `RESERVATIONS_SERVICE_CREDENTIALS_JSON` o `PURCHASES_SERVICE_TOKEN` para `service_id="purchases"`). Si faltan headers o no coinciden, responder `401`; si el servicio no tiene permiso `reservations_write`, responder `403`; si la configuración falta o es inválida, responder `503`. En `compras-service`, `EventsClient` enviará `X-Service-Id` y `X-Service-Token` en `reservar_entrada`, `liberar_reserva` y `confirmar_reserva`.
+- **Decisión**: Validar localmente en `events-service` los headers `X-Service-Id` y `X-Service-Token` mediante una dependencia FastAPI (`authorize_reservations_service`) usando `secrets.compare_digest` contra credenciales configuradas por entorno (`RESERVATIONS_SERVICE_CREDENTIALS_JSON`, ej. con `service_id="purchases"` y `reservations_write: true`). Si faltan headers o no coinciden, responder `401`; si el servicio no tiene permiso `reservations_write`, responder `403`; si la configuración falta o es inválida, responder `503`. En `compras-service`, `EventsClient` enviará `X-Service-Id` y `X-Service-Token` en `reservar_entrada`, `liberar_reserva` y `confirmar_reserva`.
 - **Alternativa considerada**: Delegar la verificación en `identity-service` por HTTP en cada reserva. Se descarta porque añade latencia de red y acoplamiento en la ruta crítica de concurrencia de reservas.
 
 ### 2. Restricción de puertos en `compose.yaml`
