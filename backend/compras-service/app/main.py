@@ -10,6 +10,7 @@ from prometheus_fastapi_instrumentator import Instrumentator
 
 from app.assistant_router import get_assistant_store
 from app.assistant_router import router as assistant_router
+from app.recommendations_router import router as recommendations_router
 from app.routers import router
 
 
@@ -22,6 +23,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="compras-service", lifespan=lifespan)
+app.include_router(recommendations_router)
 app.include_router(router)
 app.include_router(assistant_router)
 Instrumentator(excluded_handlers=[r"^/health$", r"^/metrics$"]).instrument(

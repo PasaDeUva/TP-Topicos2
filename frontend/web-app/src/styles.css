@@ -222,6 +222,17 @@ h1 { font-size: clamp(2rem, 4vw, 3.2rem); letter-spacing: -.045em; line-height: 
 .modality-base-grid { flex: 1; min-width: 240px; }
 .sector-editor { border: 1px solid #e1e8f0; border-radius: 8px; padding: 14px; background: var(--surface); display: grid; gap: 12px; }
 .sector-editor-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: .9rem; }
+.prefs-screen { display: grid; gap: 20px; }
+.section-heading { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+.section-heading h1 { margin: 4px 0; font-size: clamp(1.7rem, 3vw, 2.2rem); letter-spacing: -.03em; }
+.section-heading h2 { margin: 0; font-size: 1.25rem; letter-spacing: -.02em; }
+.section-heading .lead { margin: 0; color: var(--muted); }
+.assistant-demo { background: #edf3fb; color: #264d83; padding: 8px 12px; border-radius: 7px; font-size: .84rem; font-weight: 600; white-space: nowrap; }
+.prefs-layout { display: grid; grid-template-columns: minmax(290px, 420px) minmax(0, 1fr); gap: 24px; align-items: start; }
+.prefs-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 6px; }
+.prefs-results { display: grid; gap: 16px; }
+.recommended-list { display: grid; gap: 14px; }
+.rec-card:hover { border-color: #b9c7d8; }
 .checkout-layout { padding: 0; }
 .checkout-panel { display: grid; gap: 14px; }
 .checkout-meta { margin: 0; color: var(--muted); font-size: .92rem; line-height: 1.5; }
@@ -241,12 +252,9 @@ h1 { font-size: clamp(2rem, 4vw, 3.2rem); letter-spacing: -.045em; line-height: 
 .ticket-meta { font-size: .8rem !important; margin-top: 10px !important; word-break: break-all; }
 .ticket-edge { font-size: 2rem; font-weight: 700; color: var(--accent); border-left: 2px dashed var(--border); padding-left: 24px; display: grid; place-items: center; }
 .tickets-screen { display: grid; gap: 22px; }
-.section-heading { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
-.section-heading h1 { margin: 4px 0; font-size: clamp(1.7rem, 3vw, 2.2rem); letter-spacing: -.03em; }
-.section-heading .lead { margin: 0; color: var(--muted); }
 .inline-links { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
 .purchase-list { display: grid; gap: 16px; }
-.purchase-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 20px 24px; display: flex; gap: 20px; align-items: center; box-shadow: 0 12px 35px rgba(28, 52, 87, .06); }
+.purchase-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 20px 24px; display: flex; gap: 20px; align-items: center; text-decoration: none; color: inherit; box-shadow: 0 12px 35px rgba(28, 52, 87, .06); }
 .purchase-date { background: #edf3fb; border-radius: 8px; text-align: center; padding: 12px 16px; display: grid; gap: 2px; min-width: 64px; }
 .purchase-date strong { font-size: 1.5rem; line-height: 1.1; color: var(--ink); }
 .purchase-date span { font-size: .72rem; font-weight: 700; color: var(--accent); }
@@ -280,6 +288,7 @@ h1 { font-size: clamp(2rem, 4vw, 3.2rem); letter-spacing: -.045em; line-height: 
   .assistant-composer { padding: 12px; }
   .assistant-composer .button { min-width: 70px; padding-inline: 10px; }
   .assistant-privacy-note { padding: 0 12px 14px; }
+  .prefs-layout { grid-template-columns: 1fr; }
   .purchase-card { flex-wrap: wrap; align-items: flex-start; }
   .ticket { flex-direction: column; }
   .ticket-edge { border-left: 0; border-top: 2px dashed var(--border); padding-left: 0; padding-top: 12px; }

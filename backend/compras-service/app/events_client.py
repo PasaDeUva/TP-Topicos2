@@ -201,6 +201,40 @@ class EventsClient:
             return True
         raise EventsServiceError(f"status {response.status_code}")
 
+    async def obtener_disponibilidad(
+        self,
+        evento_id: uuid.UUID | str,
+        modalidad_id: uuid.UUID | str,
+        correlation_id: str | None = None,
+    ) -> int:
+        """Consulta disponibilidad vigente de una modalidad en events-service."""
+        headers = {}
+        if correlation_id:
+            headers["X-Correlation-Id"] = correlation_id
+
+        try:
+            async with httpx.AsyncClient(
+                base_url=self._base_url,
+                timeout=self._timeout,
+                transport=self._transport,
+            ) as client:
+                response = await client.get(
+                    f"/eventos/{evento_id}/modalidades/{modalidad_id}/disponibilidad",
+                    headers=headers,
+                )
+        except httpx.HTTPError as exc:
+            raise EventsServiceError(str(exc)) from exc
+
+        if response.status_code in (404, 409):
+            return 0
+        if response.status_code != 200:
+            raise EventsServiceError(f"status {response.status_code}")
+        try:
+            data = response.json()
+            return int(data["disponibles"])
+        except (ValueError, KeyError, TypeError) as exc:
+            raise EventsServiceError("invalid availability response") from exc
+
 
 def get_events_client() -> EventsClient:
     return EventsClient(settings.events_service_url, settings.events_timeout_seconds)

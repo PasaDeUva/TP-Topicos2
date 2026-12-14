@@ -8,6 +8,7 @@ import EventDetailView from "./features/catalog/EventDetailView";
 import AssistantChat from "./AssistantChat";
 import EventEditorView from "./features/organizer/EventEditorView";
 import OrganizerEventsView from "./features/organizer/OrganizerEventsView";
+import PreferencesView from "./features/recommendations/PreferencesView";
 import CheckoutView from "./features/purchases/CheckoutView";
 import ConfirmationView from "./features/purchases/ConfirmationView";
 import MyTicketsView from "./features/purchases/MyTicketsView";
@@ -476,7 +477,7 @@ export default function App() {
     return (
       <section className="panel notice-panel" aria-label="Acceso restringido de cliente">
         <p className="notice notice-error" role="alert">
-          Necesitás el rol de cliente activo para comprar o consultar tus entradas.
+          Necesitás el rol de cliente activo para comprar, consultar tus entradas o acceder a preferencias y recomendaciones.
         </p>
         <div className="role-actions">
           <a
@@ -635,6 +636,35 @@ export default function App() {
                 setOrganizerFlash(msg);
                 navigate("#organizador");
               }}
+            />
+          )}
+        </main>
+      )}
+
+      {route.kind === "preferencias" && (
+        <main className="page-content">
+          {showRestoringState ? (
+            <div className="panel">
+              <div className="state" role="status">
+                Restaurando sesión...
+              </div>
+            </div>
+          ) : accountFailed ? (
+            <section className="panel notice-panel">{renderPermissionsFailure()}</section>
+          ) : checkingPermissions || !account || !session ? (
+            <div className="panel">
+              <div className="state" role="status">
+                Verificando permisos...
+              </div>
+            </div>
+          ) : !hasActiveCustomer ? (
+            renderCustomerRestrictedNotice()
+          ) : (
+            <PreferencesView
+              token={session.access_token}
+              onInvalidSession={invalidateSession}
+              onSelectEvento={(id) => navigate(`#eventos/${encodeURIComponent(id)}`)}
+              onExploreCatalog={() => navigate("#catalogo")}
             />
           )}
         </main>
