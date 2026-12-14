@@ -132,26 +132,30 @@ docker compose run --rm backend-tests sh -c "cd events-service && pytest -v"
 docker compose run --rm backend-tests sh -c "cd compras-service && pytest -v"
 ```
 
-### B. Linters y Chequeo Estático de Tipos
+### B. Linters, Tests Unitarios de Frontend y Chequeo Estático
 
 ```bash
 # Backend (Ruff)
-docker compose run --rm --no-deps backend-tests python -m ruff check identity-service events-service compras-service
+docker compose run --rm --no-deps backend-tests python -m ruff check identity-service events-service compras-service suite-e2e-backend
 
-# Frontend web-app (ESLint y TypeScript)
+# Frontend web-app (Vitest, ESLint y TypeScript)
+docker compose run --rm web-app npm test
 docker compose run --rm web-app npm run lint
 docker compose run --rm web-app npm run typecheck
 ```
 
 ### C. Verificaciones de Caja Negra en Compose Aislado
 
-Cada microservicio cuenta con un script de validación que instancia un entorno Docker efímero para certificar la integración real:
+Cada microservicio y el stack de observabilidad cuentan con un script de validación que instancia un entorno Docker efímero para certificar la integración real:
 
 ```bash
 python backend/identity-service/scripts/verify_compose.py
 python backend/events-service/scripts/verify_compose.py
 python backend/compras-service/scripts/verify_compose.py
+python observability/verify_compose.py
 ```
+
+*(Nota: las suites `backend-tests`, `verify_compose.py` y `suite-e2e-backend` utilizan adaptadores simulados para el asistente y no requieren levantar el perfil `ollama`; para validar la configuración de Compose con dicho perfil usar `docker compose --profile ollama config --quiet`).*
 
 ### D. Pruebas E2E de Frontend (Playwright)
 
