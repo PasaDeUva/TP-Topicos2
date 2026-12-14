@@ -252,22 +252,17 @@ def enable_organizer(
 
 
 def fetch_existing_event_names(client: httpx.Client, events_url: str) -> set[str]:
-    """Return all existing event names across all pages of the public catalog."""
-    names: set[str] = set()
-    page = 1
-    while True:
-        response = client.get(f"{events_url}/eventos/catalogo", params={"pagina": page})
-        response.raise_for_status()
-        payload = response.json()
-        items = payload.get("eventos", []) if isinstance(payload, dict) else payload
-        for item in items:
-            if isinstance(item, dict) and "nombre" in item:
-                names.add(item["nombre"])
-        total_pages = payload.get("total_paginas", 1) if isinstance(payload, dict) else 1
-        if page >= total_pages:
-            break
-        page += 1
-    return names
+    """Return all existing event names (active and inactive) from events-service."""
+    response = client.get(f"{events_url}/eventos")
+    response.raise_for_status()
+    payload = response.json()
+    if not isinstance(payload, list):
+        return set()
+    return {
+        item["nombre"]
+        for item in payload
+        if isinstance(item, dict) and "nombre" in item
+    }
 
 
 def _purchase_ticket(

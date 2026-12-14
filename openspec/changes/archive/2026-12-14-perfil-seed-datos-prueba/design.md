@@ -25,11 +25,11 @@ Véase `proposal.md` para la motivación. Actualmente [compose.yaml](../../../co
    - *Alternativa descartada:* ejecutar el seed automáticamente en el entrypoint de cada microservicio o dejar `backend-tests` sin perfil. Se descarta porque ensuciaría o ralentizaría el arranque normal de desarrollo.
 
 2. **Carga vía APIs HTTP e idempotencia por identificadores deterministas**
-   - El script inicia sesión con el admin (`IDENTITY_ADMIN_EMAIL` / `IDENTITY_ADMIN_PASSWORD`), registra los 2 clientes y 3 organizadores (ignorando `409` si ya existen y verificando login), y habilita a los 3 organizadores vía `PATCH /admin/organizadores/{id}` (o equivalente en `identity-service`).
-   - Para cada organizador, consulta el catálogo actual (`GET /eventos/catalogo`) y solo crea los eventos de prueba cuyo nombre aún no exista, ejecutando luego las compras necesarias en `POST /compras` con las cuentas de los 2 clientes (usando claves `Idempotency-Key` deterministas) para dejar eventos agotados (100% vendido) y eventos a la mitad (~50% vendido).
+   - El script inicia sesión con el admin (`IDENTITY_ADMIN_EMAIL` / `IDENTITY_ADMIN_PASSWORD`), registra los 2 clientes y 3 organizadores (ignorando `409` si ya existen y verificando login), y habilita a los 3 organizadores vía `PATCH /admin/organizers/{account_id}/status` en `identity-service`.
+   - Para cada organizador, consulta los eventos existentes (`GET /eventos`) y solo crea los eventos de prueba cuyo nombre aún no exista, ejecutando luego las compras necesarias en `POST /compras` con las cuentas de los 2 clientes (usando claves `Idempotency-Key` deterministas) para dejar eventos agotados (100% vendido) y eventos a la mitad (~50% vendido).
    - *Alternativa descartada:* insertar filas directo en PostgreSQL. Se descarta porque acopla el seed a esquemas internos de 3 bases distintas y omite reglas de inventario/reservas/hash.
 
 ## Risks / Trade-offs
 
-- **Conflictos con datos previos que tengan el mismo email o nombre de evento** → Mitigación: usar emails dedicados (`cliente1@seed.local`, `organizador1@seed.local`, etc.) y nombres de eventos claramente identificables, omitiendo la creación si ya existen.
-- **Healthchecks en `events-service` y `compras-service`** → Agregar `healthcheck` (`/health`) en ambos servicios beneficia también al resto de Compose sin cambiar comportamiento funcional.
+- **Conflictos con datos previos que tengan el mismo email o nombre de evento** → Mitigación: usar emails dedicados (`cliente1@example.com`, `organizador1@example.com`, etc.) y nombres de eventos claramente identificables, omitiendo la creación si ya existen.
+- **Healthchecks en `events-service` y `compras-service`** → Agregar `healthcheck` (`/metrics`) en ambos servicios beneficia también al resto de Compose sin cambiar comportamiento funcional.
