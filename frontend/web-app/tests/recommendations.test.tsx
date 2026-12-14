@@ -18,6 +18,7 @@ vi.mock("../src/session/sessionCoordinator", () => ({
 }));
 
 import App from "../src/App";
+import PreferencesView from "../src/features/recommendations/PreferencesView";
 
 const CLIENT_ACCOUNT = {
   account_id: "cli-1",
@@ -176,5 +177,104 @@ describe("preferences and recommendations (#preferencias)", () => {
     render(<App />);
     expect(await screen.findByRole("heading", { name: "Iniciar sesión" })).toBeTruthy();
     expect(window.location.hash).toBe("#acceso");
+  });
+
+  it("aborts in-flight submit/reset and unlocks buttons when token rotates", async () => {
+    let resolveSave!: (value: unknown) => void;
+    let saveSignal: AbortSignal | undefined;
+    let rejectDelete!: (reason?: unknown) => void;
+    let deleteSignal: AbortSignal | undefined;
+
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/compras/preferencias" && (!init?.method || init.method === "GET")) {
+        return { ok: true, json: async () => EMPTY_PREFS };
+      }
+      if (url === "/compras/recomendaciones") {
+        return { ok: true, json: async () => RECS_HISTORIAL };
+      }
+      if (url === "/compras/preferencias" && init?.method === "PUT") {
+        saveSignal = init.signal ?? undefined;
+        return new Promise((resolve) => {
+          resolveSave = resolve;
+        });
+      }
+      if (url === "/compras/preferencias" && init?.method === "DELETE") {
+        deleteSignal = init.signal ?? undefined;
+        return new Promise((_, reject) => {
+          rejectDelete = reject;
+        });
+      }
+      return { ok: false, status: 404, json: async () => ({}) };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const onInvalidSession = vi.fn();
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <PreferencesView
+        token="token-1"
+        onInvalidSession={onInvalidSession}
+        onSelectEvento={vi.fn()}
+        onExploreCatalog={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByText("Criterio: Basado en tu historial")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Guardar preferencias" }));
+    expect(saveSignal?.aborted).toBe(false);
+    expect(
+      (screen.getByRole("button", { name: "Guardando..." }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+
+    rerender(
+      <PreferencesView
+        token="token-2"
+        onInvalidSession={onInvalidSession}
+        onSelectEvento={vi.fn()}
+        onExploreCatalog={vi.fn()}
+      />,
+    );
+
+    expect(saveSignal?.aborted).toBe(true);
+    resolveSave({ ok: true, json: async () => EMPTY_PREFS });
+
+    expect(
+      await screen.findByRole("button", { name: "Guardar preferencias" }),
+    ).toBeTruthy();
+    expect(
+      (screen.getByRole("button", { name: "Guardar preferencias" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false);
+    expect(
+      screen.queryByText("Preferencias guardadas. Recomendaciones actualizadas."),
+    ).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Restablecer (usar historial)" }));
+    expect(deleteSignal?.aborted).toBe(false);
+
+    rerender(
+      <PreferencesView
+        token="token-3"
+        onInvalidSession={onInvalidSession}
+        onSelectEvento={vi.fn()}
+        onExploreCatalog={vi.fn()}
+      />,
+    );
+
+    expect(deleteSignal?.aborted).toBe(true);
+    rejectDelete(new Error("aborted"));
+
+    expect(
+      (
+        (await screen.findByRole("button", {
+          name: "Restablecer (usar historial)",
+        })) as HTMLButtonElement
+      ).disabled,
+    ).toBe(false);
+    expect(onInvalidSession).not.toHaveBeenCalled();
+    expect(
+      screen.queryByText("No se pudieron eliminar las preferencias. Intentá nuevamente."),
+    ).toBeNull();
   });
 });

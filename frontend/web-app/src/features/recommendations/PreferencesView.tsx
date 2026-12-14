@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   RecommendationsError,
   deletePreferencias,
@@ -53,17 +53,20 @@ export default function PreferencesView({
   const [criterio, setCriterio] = useState<RecomendacionCriterio>("proximos");
   const [eventos, setEventos] = useState<RecomendacionEvento[]>([]);
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busyKey, setBusyKey] = useState<string | null>(null);
   const [failure, setFailure] = useState<{ key: string; message: string } | null>(null);
   const [formError, setFormError] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
+  const activeRequest = useRef<AbortController | null>(null);
 
   const requestKey = `${token}:${refreshTick}`;
   const error = failure?.key === requestKey ? failure.message : "";
   const loading = loadedKey !== requestKey && !error;
+  const busy = busyKey === requestKey;
 
   useEffect(() => {
     const controller = new AbortController();
+    activeRequest.current = controller;
 
     Promise.all([
       getPreferencias(token, controller.signal),
@@ -94,7 +97,12 @@ export default function PreferencesView({
         });
       });
 
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      if (activeRequest.current === controller) {
+        activeRequest.current = null;
+      }
+    };
   }, [onInvalidSession, requestKey, token]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -107,55 +115,77 @@ export default function PreferencesView({
       return;
     }
 
-    setBusy(true);
+    const controller = activeRequest.current;
+    if (!controller || controller.signal.aborted) return;
+    const scopeKey = requestKey;
+
+    setBusyKey(scopeKey);
     try {
-      await savePreferencias(token, {
-        texto: texto.trim() || null,
-        lugar: lugar.trim() || null,
-        fecha_desde: fechaDesde || null,
-        fecha_hasta: fechaHasta || null,
-        tipo_modalidad: tipoModalidad || null,
-      });
-      const recs = await getRecomendaciones(token);
+      await savePreferencias(
+        token,
+        {
+          texto: texto.trim() || null,
+          lugar: lugar.trim() || null,
+          fecha_desde: fechaDesde || null,
+          fecha_hasta: fechaHasta || null,
+          tipo_modalidad: tipoModalidad || null,
+        },
+        controller.signal,
+      );
+      if (controller.signal.aborted) return;
+      const recs = await getRecomendaciones(token, controller.signal);
+      if (controller.signal.aborted) return;
       setCriterio(recs.criterio);
       setEventos(recs.eventos);
       setStatusMessage("Preferencias guardadas. Recomendaciones actualizadas.");
     } catch (cause: unknown) {
+      if (controller.signal.aborted) return;
       if (cause instanceof RecommendationsError && cause.status === 401) {
         onInvalidSession();
         return;
       }
       setFormError("No se pudieron guardar las preferencias. Intentá nuevamente.");
     } finally {
-      setBusy(false);
+      if (!controller.signal.aborted) {
+        setBusyKey((curr) => (curr === scopeKey ? null : curr));
+      }
     }
   }
 
   async function handleReset() {
+    const controller = activeRequest.current;
+    if (!controller || controller.signal.aborted) return;
+    const scopeKey = requestKey;
+
     setFormError("");
     setStatusMessage("");
-    setBusy(true);
+    setBusyKey(scopeKey);
     try {
-      await deletePreferencias(token);
+      await deletePreferencias(token, controller.signal);
+      if (controller.signal.aborted) return;
       setTexto("");
       setLugar("");
       setFechaDesde("");
       setFechaHasta("");
       setTipoModalidad("");
-      const recs = await getRecomendaciones(token);
+      const recs = await getRecomendaciones(token, controller.signal);
+      if (controller.signal.aborted) return;
       setCriterio(recs.criterio);
       setEventos(recs.eventos);
       setStatusMessage(
         "Preferencias eliminadas. Se restableció el criterio predeterminado.",
       );
     } catch (cause: unknown) {
+      if (controller.signal.aborted) return;
       if (cause instanceof RecommendationsError && cause.status === 401) {
         onInvalidSession();
         return;
       }
       setFormError("No se pudieron eliminar las preferencias. Intentá nuevamente.");
     } finally {
-      setBusy(false);
+      if (!controller.signal.aborted) {
+        setBusyKey((curr) => (curr === scopeKey ? null : curr));
+      }
     }
   }
 
