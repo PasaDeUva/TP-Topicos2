@@ -66,6 +66,70 @@ async def test_interpret_sends_schema_and_validates_intent():
 
 
 @pytest.mark.asyncio
+async def test_list_models_returns_sorted_installed_model_names():
+    requests = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(
+            200,
+            json={
+                "models": [
+                    {"name": "llama3.2:latest"},
+                    {"name": "qwen2.5:3b"},
+                    {"model": "missing-name"},
+                ]
+            },
+        )
+
+    client = OllamaClient(
+        "http://ollama:11434",
+        "qwen2.5:3b",
+        transport=httpx.MockTransport(handler),
+    )
+
+    assert await client.list_models() == ["llama3.2:latest", "qwen2.5:3b"]
+    assert requests[0].method == "GET"
+    assert requests[0].url.path == "/api/tags"
+
+
+@pytest.mark.asyncio
+async def test_list_models_maps_unavailable_and_malformed_responses():
+    unavailable = OllamaClient(
+        "http://ollama:11434",
+        "qwen2.5:3b",
+        transport=httpx.MockTransport(
+            lambda request: (_ for _ in ()).throw(
+                httpx.ConnectError("offline", request=request)
+            )
+        ),
+    )
+    malformed = OllamaClient(
+        "http://ollama:11434",
+        "qwen2.5:3b",
+        transport=httpx.MockTransport(
+            lambda _: httpx.Response(200, json={"models": {}})
+        ),
+    )
+
+    with pytest.raises(OllamaUnavailable):
+        await unavailable.list_models()
+    with pytest.raises(OllamaInvalidResponse):
+        await malformed.list_models()
+
+
+def test_with_model_copies_connection_settings_with_selected_tag():
+    client = OllamaClient("http://ollama:11434/", "qwen2.5:3b", timeout_seconds=12)
+
+    selected = client.with_model("llama3.2:latest")
+
+    assert selected is not client
+    assert selected._base_url == "http://ollama:11434"
+    assert selected._model == "llama3.2:latest"
+    assert selected._timeout_seconds == 12
+
+
+@pytest.mark.asyncio
 async def test_interpret_classifies_explicit_personal_recommendation_request():
     client = OllamaClient(
         "http://ollama:11434",

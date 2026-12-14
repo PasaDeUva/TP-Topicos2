@@ -13,7 +13,7 @@ Se implementará un módulo de asistente separado dentro de `compras-service`, c
 
 Las conversaciones se conservarán en el Redis compartido del entorno por un máximo absoluto de seis horas desde su creación. La actividad posterior no extenderá el vencimiento. Los visitantes podrán completar hasta tres respuestas por día, con controles independientes por IP y cookie anónima; una aclaración asociada a una consulta en curso y los errores sin respuesta no consumirán una respuesta adicional. Además, cada IP y cookie podrá realizar hasta diez solicitudes por ventana de un minuto, configurable, sin afectar la cuota diaria.
 
-Quien levanta el entorno instala Ollama en la máquina local y configura `OLLAMA_BASE_URL` y `OLLAMA_MODEL` para que `compras-service` alcance esa instancia compartida desde Compose. El modelo predeterminado de la demo será `qwen2.5:3b`, con posibilidad de override mediante `OLLAMA_MODEL`. La evaluación comparativa mostró mejor interpretación estructurada en español para Qwen 2.5 3B que para `llama3.2:latest`. Qwen se utiliza para la demostración académica no comercial; su Qwen Research License Agreement limita el uso a investigación/evaluación no comercial. Si el proyecto se vuelve comercial o redistribuye pesos, deberá revisarse la licencia y elegirse una alternativa autorizada. No se usan ni comparten suscripciones personales de ChatGPT.
+Quien levanta el entorno instala Ollama y configura `OLLAMA_BASE_URL` y `OLLAMA_MODEL` para que `compras-service` alcance esa instancia compartida desde Compose. Un administrador activo puede seleccionar otro modelo instalado desde la web; la configuración se guarda en Redis y se aplica a todas las cuentas y visitantes. Sin selección se usa `OLLAMA_MODEL`, cuyo valor inicial es `qwen2.5:3b`. La evaluación comparativa mostró mejor interpretación estructurada en español para Qwen 2.5 3B que para `llama3.2:latest`. Qwen se utiliza para la demostración académica no comercial; su Qwen Research License Agreement limita el uso a investigación/evaluación no comercial. Si el proyecto se vuelve comercial o redistribuye pesos, deberá revisarse la licencia y elegirse una alternativa autorizada. No se usan ni comparten suscripciones personales de ChatGPT.
 
 ## Consecuencias
 
@@ -21,10 +21,12 @@ Quien levanta el entorno instala Ollama en la máquina local y configura `OLLAMA
 
 - La interpretación conversacional se separa de las fuentes autorizadas de datos.
 - El modelo local puede cambiarse por configuración sin asumir que conoce el catálogo.
+- El administrador puede cambiar el modelo compartido sin reiniciar el servicio.
 
 ### Negativas
 
 - El equipo que presenta debe disponer de recursos suficientes y ejecutar Ollama además de los contenedores de Compose.
+- La selección de modelo depende de la persistencia local de Redis y de los modelos instalados en la instancia Ollama compartida.
 - Se requieren controles de uso, validación de salida y protección de datos.
 - El vencimiento absoluto puede interrumpir una conversación después de seis horas aunque siga activa; la persona deberá iniciar una nueva consulta.
 - Compras asume una responsabilidad adicional y el modelo local consume recursos del equipo de presentación.

@@ -34,6 +34,35 @@ La respuesta exitosa incluye `estado`, `mensaje`, `opciones` y `eventos`. Cada t
 
 El servicio establece una cookie aleatoria `ticket_plus_assistant_device` para identificar el control anónimo del dispositivo. Las llamadas posteriores deben enviarla. Las solicitudes autenticadas incluyen `Authorization: Bearer <access-token>` y usan exclusivamente la identidad validada por Compras.
 
+## Selección del modelo Ollama
+
+Un administrador activo puede consultar los tags instalados en la instancia local y la configuración global:
+
+```http
+GET http://localhost:8003/asistente/modelos
+Authorization: Bearer <access-token>
+```
+
+```json
+{
+  "modelos": ["llama3.2:latest", "qwen2.5:3b"],
+  "modelo_predeterminado": "qwen2.5:3b",
+  "modelo_seleccionado": null
+}
+```
+
+Guardar una preferencia con un modelo instalado o volver al predeterminado con `null`:
+
+```http
+PUT http://localhost:8003/asistente/modelo
+Authorization: Bearer <access-token>
+Content-Type: application/json
+
+{"modelo":"llama3.2:latest"}
+```
+
+La selección se guarda globalmente y se aplica a todas las cuentas y visitantes. Si no hay selección se usa `OLLAMA_MODEL`. Un tag que ya no está instalado no se invoca; al consultar la configuración, se elimina la selección obsoleta si no cambió concurrentemente y se vuelve al predeterminado.
+
 ## Aclaraciones
 
 Una solicitud inicial por «próximo fin de semana» hecha entre viernes y domingo puede responder `200` con `estado: "aclaracion"`, `conversacion_id` y opciones `actual`/`siguiente`. Para continuar, enviar exactamente un campo: `mensaje` o `opcion`.

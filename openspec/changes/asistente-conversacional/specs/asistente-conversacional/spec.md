@@ -7,7 +7,7 @@ Permitir que visitantes y clientes consulten eventos mediante una conversación 
 ## ADDED Requirements
 
 ### Requirement: Consulta conversacional de eventos
-El sistema SHALL permitir a visitantes y clientes consultar eventos mediante `POST /asistente/mensajes` y una interfaz de chat flotante. La interpretación SHALL emplear el modelo local configurado por la persona que inicia el entorno en Ollama; los resultados SHALL provenir del catálogo.
+El sistema SHALL permitir a visitantes y clientes consultar eventos mediante `POST /asistente/mensajes` y una interfaz de chat flotante. La interpretación SHALL emplear el modelo Ollama global configurado para el entorno; los resultados SHALL provenir del catálogo.
 
 #### Scenario: Consulta inicial
 - **WHEN** la persona envía `{"mensaje": "..."}`
@@ -24,6 +24,25 @@ El sistema SHALL permitir a visitantes y clientes consultar eventos mediante `PO
 #### Scenario: Sin resultados
 - **WHEN** no hay eventos coincidentes en el catálogo
 - **THEN** el asistente informa que no encontró resultados sin inventar eventos
+
+### Requirement: Configuración global del modelo Ollama
+El sistema MUST permitir únicamente a un administrador activo seleccionar un modelo instalado de Ollama para todas las consultas. Sin selección global SHALL usar el modelo predeterminado del entorno.
+
+#### Scenario: Selección de modelo
+- **WHEN** un administrador activo guarda un modelo instalado
+- **THEN** el asistente lo usa para las siguientes consultas de cuentas y visitantes
+
+#### Scenario: Intento sin permisos
+- **WHEN** una persona sin rol administrador activo intenta consultar o modificar la configuración
+- **THEN** el sistema rechaza la solicitud y no modifica el modelo
+
+#### Scenario: Modelo no instalado
+- **WHEN** el administrador intenta guardar un modelo que no está instalado
+- **THEN** el sistema rechaza la selección y conserva la configuración anterior
+
+#### Scenario: Modelo seleccionado ya no disponible
+- **WHEN** el modelo global guardado deja de estar instalado
+- **THEN** el asistente informa indisponibilidad y el administrador puede elegir otro desde la configuración
 
 ### Requirement: Aclaración de fin de semana
 El sistema SHALL interpretar «próximo fin de semana» como viernes, sábado y domingo posteriores cuando la consulta se realiza de lunes a jueves. Si se consulta de viernes a domingo, MUST pedir elegir entre el fin de semana en curso y el siguiente antes de buscar.

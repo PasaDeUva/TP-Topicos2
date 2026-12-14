@@ -13,6 +13,27 @@ from app import identity
 from app.identity_config import IdentityConfig
 
 
+@pytest.mark.parametrize("role,status,allowed", [
+    ("administrador", "activo", True),
+    ("administrador", "deshabilitado", False),
+    ("cliente", "activo", False),
+])
+@pytest.mark.asyncio
+async def test_authorized_admin_checks_current_role(monkeypatch, role, status, allowed):
+    account = uuid4()
+
+    async def roles(_token):
+        return account, [{"role": role, "status": status}]
+
+    monkeypatch.setattr(identity, "_authorized_account_roles", roles)
+    if allowed:
+        assert await identity.authorized_admin("token") == account
+    else:
+        with pytest.raises(HTTPException) as error:
+            await identity.authorized_admin("token")
+        assert error.value.status_code == 403
+
+
 @pytest.fixture
 def identity_case(monkeypatch):
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)

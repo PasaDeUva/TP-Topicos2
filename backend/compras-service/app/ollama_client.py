@@ -74,6 +74,43 @@ class OllamaClient:
         self._timeout_seconds = timeout_seconds
         self._transport = transport
 
+    def with_model(self, model: str) -> "OllamaClient":
+        return OllamaClient(
+            self._base_url,
+            model,
+            self._timeout_seconds,
+            transport=self._transport,
+        )
+
+    async def list_models(self) -> list[str]:
+        if not self._base_url or self._timeout_seconds <= 0:
+            raise OllamaConfigurationError("Ollama settings are unavailable")
+        try:
+            async with httpx.AsyncClient(
+                base_url=self._base_url,
+                timeout=self._timeout_seconds,
+                transport=self._transport,
+            ) as client:
+                response = await client.get("/api/tags")
+                response.raise_for_status()
+                payload = response.json()
+        except httpx.HTTPError as exc:
+            raise OllamaUnavailable("Ollama request failed") from exc
+        except (ValueError, TypeError) as exc:
+            raise OllamaInvalidResponse("Ollama response is malformed") from exc
+
+        models = payload.get("models") if isinstance(payload, dict) else None
+        if not isinstance(models, list):
+            raise OllamaInvalidResponse("Ollama model list is malformed")
+        names = {
+            item["name"]
+            for item in models
+            if isinstance(item, dict)
+            and isinstance(item.get("name"), str)
+            and item["name"].strip()
+        }
+        return sorted(names)
+
     async def interpret(self, message: str, today: date) -> AssistantIntent:
         if not self._base_url or not self._model or self._timeout_seconds <= 0:
             raise OllamaConfigurationError("Ollama settings are unavailable")
