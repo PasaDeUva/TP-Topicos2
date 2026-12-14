@@ -358,3 +358,28 @@ async def test_recomendaciones_historial_sin_senales_y_503_eventos(
     _install_fake_events(catalog_events=[], fail_catalog=True)
     res_503 = await client.get("/compras/recomendaciones")
     assert res_503.status_code == 503
+
+
+@pytest.mark.asyncio
+async def test_recomendaciones_disponibilidad_4xx_inesperado_retorna_503(
+    client: AsyncClient,
+):
+    ev = _make_catalog_event(nombre="Evento", fecha=_future_iso(2))
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/eventos/catalogo":
+            return httpx.Response(
+                200,
+                json={"eventos": [ev], "pagina": 1, "total_paginas": 1},
+            )
+        if request.url.path.endswith("/disponibilidad"):
+            return httpx.Response(400, json={"detail": "bad request"})
+        return httpx.Response(404)
+
+    transport = httpx.MockTransport(handler)
+    app.dependency_overrides[get_events_client] = lambda: EventsClient(
+        "http://events", timeout=1.0, transport=transport
+    )
+
+    resp = await client.get("/compras/recomendaciones")
+    assert resp.status_code == 503

@@ -191,11 +191,19 @@ async def _extract_history_signals(
     purchased_cities: set[str] = set()
     purchased_modality_types: set[str] = set()
 
-    events_by_id: dict[uuid.UUID, dict | None] = {}
-    for evento_id in unique_event_ids:
-        events_by_id[evento_id] = await events_client.obtener_evento(
-            evento_id, correlation_id
+    semaphore = asyncio.Semaphore(MAX_AVAILABILITY_CONCURRENCY)
+
+    async def fetch_event(evento_id: uuid.UUID) -> tuple[uuid.UUID, dict | None]:
+        async with semaphore:
+            return evento_id, await events_client.obtener_evento(
+                evento_id, correlation_id
+            )
+
+    events_by_id = dict(
+        await asyncio.gather(
+            *(fetch_event(evento_id) for evento_id in unique_event_ids)
         )
+    )
 
     for row in rows:
         evento = events_by_id.get(row.evento_id)

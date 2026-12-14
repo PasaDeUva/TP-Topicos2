@@ -227,9 +227,8 @@ class EventsClient:
 
         if response.status_code in (404, 409):
             return 0
-        if response.status_code >= 500:
+        if response.status_code != 200:
             raise EventsServiceError(f"status {response.status_code}")
-        response.raise_for_status()
         try:
             data = response.json()
             return int(data["disponibles"])
