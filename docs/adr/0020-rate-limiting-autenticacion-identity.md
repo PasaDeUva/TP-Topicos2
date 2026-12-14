@@ -1,6 +1,6 @@
 # ADR-0020: Limitación de tasa en memoria para autenticación en Identity
 
-- Estado: Propuesto
+- Estado: Aceptado
 - Fecha: 2026-12-14
 
 ## Contexto

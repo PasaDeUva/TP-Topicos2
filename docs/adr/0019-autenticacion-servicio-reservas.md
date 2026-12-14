@@ -1,6 +1,6 @@
 # ADR-0019: Autenticación servicio-a-servicio para reservas entre Compras y Eventos
 
-- Estado: Propuesto
+- Estado: Aceptado
 - Fecha: 2026-12-14
 
 ## Contexto
