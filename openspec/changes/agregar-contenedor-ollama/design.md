@@ -18,13 +18,14 @@ Véase `proposal.md` para la motivación. Actualmente [compose.yaml](../../../co
 
 ## Decisions
 
-1. **Servicio `ollama` dedicado con `profiles: ["ollama"]` e imagen oficial `ollama/ollama:latest`**
+1. **Servicio `ollama` dedicado con `profiles: ["ollama"]` e imagen fijada `ollama/ollama:0.40.22`**
    - Se asigna `profiles: ["ollama"]` para que `docker compose up` estándar no descargue ni ejecute el contenedor salvo que se active el perfil (`COMPOSE_PROFILES=ollama` en `.env` o `--profile ollama`).
-   - Se expone el puerto `${OLLAMA_HOST_PORT:-11434}:11434`, se monta el volumen `ollama-data:/root/.ollama` y se define un `healthcheck` con `ollama list`.
-   - *Alternativa descartada:* levantar `ollama` sin perfil siempre en `compose.yaml`. Se descarta para no consumir recursos ni descargar pesos cuando el desarrollador prefiera usar Ollama nativo del host.
+   - Se omite `ports:` en `compose.yaml` para no exponer la API sin autenticación de Ollama en `0.0.0.0`; `compras-service` y `ollama-init` se comunican por la red interna (`http://ollama:11434`). Si hace falta depurar desde el host, se puede usar un override local ligado únicamente a `127.0.0.1:11434:11434`.
+   - Se monta el volumen `ollama-data:/root/.ollama` y se define un `healthcheck` con `ollama list`.
+   - *Alternativa descartada:* levantar `ollama` sin perfil siempre en `compose.yaml` o publicar `11434` en todas las interfaces. Se descarta para no consumir recursos en modo local ni exponer la API de Ollama fuera de la red interna.
 
 2. **Servicio one-shot `ollama-init` bajo `profiles: ["ollama"]`**
-   - Se agrega `ollama-init` (imagen `ollama/ollama:latest` con `OLLAMA_HOST=http://ollama:11434` y `profiles: ["ollama"]`) dependiente de `ollama` (`condition: service_healthy`) para ejecutar `ollama pull ${OLLAMA_MODEL:-qwen2.5:3b}` si el modelo aún no está listado.
+   - Se agrega `ollama-init` (imagen `ollama/ollama:0.40.22` con `OLLAMA_HOST=http://ollama:11434` y `profiles: ["ollama"]`) dependiente de `ollama` (`condition: service_healthy`) para ejecutar `ollama pull ${OLLAMA_MODEL:-qwen2.5:3b}` si el modelo aún no está listado.
    - `compras-service` no bloquea su arranque esperando `ollama-init` ni depende de `ollama`, ya que `ollama` es opcional por perfil; si llega una consulta durante la primera descarga del modelo (~2 GB), `compras-service` responde `503` controlado hasta que finalice el `pull`.
    - *Alternativa descartada:* exigir `docker compose exec ollama ollama pull` manual. Se descarta porque complica la puesta en marcha del perfil contenedorizado.
 

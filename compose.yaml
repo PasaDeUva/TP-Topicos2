@@ -210,10 +210,8 @@ services:
         condition: service_started
 
   ollama:
-    image: ollama/ollama:latest
+    image: ollama/ollama:0.40.22
     profiles: ["ollama"]
-    ports:
-      - "${OLLAMA_HOST_PORT:-11434}:11434"
     volumes:
       - ollama-data:/root/.ollama
     healthcheck:
@@ -223,7 +221,7 @@ services:
       retries: 10
 
   ollama-init:
-    image: ollama/ollama:latest
+    image: ollama/ollama:0.40.22
     profiles: ["ollama"]
     environment:
       OLLAMA_HOST: http://ollama:11434

@@ -44,7 +44,7 @@ TP-Topicos2/
 | `compras-service` | `8003` | Compras con idempotencia, recomendaciones y asistente conversacional (`/asistente`) | `compras_db` (puerto `5436`) |
 | `web-app` | `5174` | Aplicación web (React + Vite) con proxy integrado para APIs | N/A |
 | `redis` | Interno (`6379`) | Caché de catálogo, estado de conversaciones, cuotas y modelo activo del asistente | Volumen `redis-data` |
-| `ollama` *(perfil `ollama`)* | `11434` *(opcional)* | Motor LLM local en contenedor para el asistente (junto con `ollama-init`) | Volumen `ollama-data` |
+| `ollama` *(perfil `ollama`)* | `Interno (11434)` | Motor LLM local en contenedor para el asistente (junto con `ollama-init`) | Volumen `ollama-data` |
 | `prometheus` | `9090` | Recolección de métricas HTTP de los microservicios | Volumen `prometheus-data` |
 | `grafana` | `3000` *(solo local)* | Visualización de tableros de métricas HTTP | Volumen `grafana-data` |
 
@@ -151,7 +151,7 @@ El asistente de `compras-service` utiliza Ollama para interpretar consultas. Pod
   OLLAMA_BASE_URL=http://ollama:11434
   OLLAMA_TIMEOUT_SECONDS=120
   ```
-  *(O ejecutá `docker compose --profile ollama up -d` con `OLLAMA_BASE_URL=http://ollama:11434`)*. Al iniciar el perfil, `ollama-init` descarga automáticamente el modelo indicado en `OLLAMA_MODEL` (por defecto `qwen2.5:3b`) en el volumen persistente `ollama-data` si aún no existe. En Docker Desktop sin passthrough de GPU, el modelo corre en CPU, por lo que se recomienda subir `OLLAMA_TIMEOUT_SECONDS` (por ejemplo a `120`) y configurar `OLLAMA_HOST_PORT` si necesitás cambiar el puerto `11434` en el host.
+  *(O ejecutá `docker compose --profile ollama up -d` con `OLLAMA_BASE_URL=http://ollama:11434`)*. Al iniciar el perfil, `ollama-init` descarga automáticamente el modelo indicado en `OLLAMA_MODEL` (por defecto `qwen2.5:3b`) en el volumen persistente `ollama-data` si aún no existe. El servicio `ollama` solo escucha en la red interna de Compose sin publicar puertos al host (si necesitás depurarlo desde el host, usá un override local ligado únicamente a `127.0.0.1:11434:11434`). En Docker Desktop sin passthrough de GPU, el modelo corre en CPU, por lo que se recomienda subir `OLLAMA_TIMEOUT_SECONDS` (por ejemplo a `120`).
 
 ### Detener el entorno
 

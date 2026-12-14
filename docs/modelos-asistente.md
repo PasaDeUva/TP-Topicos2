@@ -28,7 +28,7 @@ La persona que levanta el entorno prepara Ollama y su URL. `OLLAMA_MODEL` config
     OLLAMA_TIMEOUT_SECONDS=60
    ```
 
-   Compose usa `qwen2.5:3b` por defecto. El administrador puede elegir otro tag instalado para todos los usuarios.
+   Compose usa `qwen2.5:3b` por defecto. El administrador puede elegir otro tag instalado para todos los usuarios. Como alternativa sin instalación en el host, Compose ofrece el perfil opcional `ollama` (`COMPOSE_PROFILES=ollama`, `OLLAMA_BASE_URL=http://ollama:11434`), accesible solo en la red interna de Docker.
 3. Ollama debe aceptar conexiones desde Docker. Su valor por defecto suele escuchar solo en loopback; si se cambia el bind para permitir el acceso del contenedor, limitar el puerto 11434 al entorno local mediante el firewall y no exponerlo a redes públicas.
 4. Ejecutar una comprobación de conectividad y una consulta en español antes de la presentación; medir latencia con los demás servicios activos. El timeout de la solicitud se puede ajustar con `OLLAMA_TIMEOUT_SECONDS`.
 5. Verificar el comportamiento cuando Ollama no responde. CI usa un adaptador simulado y no depende de Ollama, descargas, GPU ni servicios externos.
