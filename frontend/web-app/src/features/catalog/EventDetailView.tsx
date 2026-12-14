@@ -1,18 +1,22 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   EventsError,
   getEventoDetalle,
   getModalidadDisponibilidad,
   type EventoDetalle,
 } from "../../api/events";
+import { createIdempotencyKey, type PendingPurchase } from "../purchases/types";
 import EventPoster from "./EventPoster";
 import { formatEventDate, formatLocation, formatPrice } from "./format";
 
 type Props = {
   eventoId: string;
   isAuthenticated: boolean;
+  hasActiveCustomer?: boolean;
+  checkingCustomerRole?: boolean;
   onBack: () => void;
   onRequireAuth: (returnHash: string) => void;
+  onContinuePurchase?: (selection: PendingPurchase) => void;
 };
 
 type AvailabilityMap = Record<string, number | null>;
@@ -20,8 +24,11 @@ type AvailabilityMap = Record<string, number | null>;
 export default function EventDetailView({
   eventoId,
   isAuthenticated,
+  hasActiveCustomer = true,
+  checkingCustomerRole = false,
   onBack,
   onRequireAuth,
+  onContinuePurchase,
 }: Props) {
   const [refreshTick, setRefreshTick] = useState(0);
   const [snapshot, setSnapshot] = useState<{
@@ -32,6 +39,8 @@ export default function EventDetailView({
   const [failure, setFailure] = useState<{ key: string; message: string } | null>(null);
   const [selectedModalidadId, setSelectedModalidadId] = useState<string | null>(null);
   const [selectedAsientoId, setSelectedAsientoId] = useState<string | null>(null);
+  const [selectionError, setSelectionError] = useState("");
+  const selectionErrorRef = useRef<HTMLParagraphElement | null>(null);
 
   const requestKey = `${eventoId}:${refreshTick}`;
   const detail = snapshot?.key === requestKey ? snapshot.detail : null;
@@ -103,18 +112,49 @@ export default function EventDetailView({
   const activeAvailability =
     activeModalidad ? availability[activeModalidad.id] ?? null : null;
 
-  const selectedSeatLabel = (() => {
+  const selectedSeatInfo = (() => {
     if (!activeModalidad || activeModalidad.tipo !== "numerado" || !selectedAsientoId) {
       return null;
     }
     for (const sector of activeModalidad.sectores) {
       const seat = sector.asientos.find((item) => item.id === selectedAsientoId);
       if (seat && seat.estado === "libre") {
-        return `${sector.nombre} · ${seat.fila}${seat.numero}`;
+        return {
+          sector,
+          asiento: seat,
+          label: `${sector.nombre} · ${seat.fila}${seat.numero}`,
+        };
       }
     }
     return null;
   })();
+  const selectedSeatLabel = selectedSeatInfo?.label ?? null;
+
+  function handleContinuePurchase() {
+    if (!detail || !activeModalidad) return;
+    if (activeModalidad.tipo === "numerado" && !selectedSeatInfo) {
+      setSelectionError("Elegí un asiento para continuar.");
+      requestAnimationFrame(() => selectionErrorRef.current?.focus());
+      return;
+    }
+    setSelectionError("");
+    const precio =
+      activeModalidad.tipo === "numerado"
+        ? selectedSeatInfo?.sector.precio ?? null
+        : activeModalidad.precio;
+
+    onContinuePurchase?.({
+      evento: detail,
+      modalidad: activeModalidad,
+      sectorNombre: selectedSeatInfo?.sector.nombre ?? null,
+      asientoId: selectedSeatInfo?.asiento.id ?? null,
+      asientoLabel: selectedSeatInfo
+        ? `${selectedSeatInfo.asiento.fila}${selectedSeatInfo.asiento.numero}`
+        : null,
+      precio,
+      idempotencyKey: createIdempotencyKey(),
+    });
+  }
 
   const returnHash = `#eventos/${encodeURIComponent(eventoId)}`;
 
@@ -229,6 +269,7 @@ export default function EventDetailView({
                       onChange={() => {
                         setSelectedModalidadId(mod.id);
                         setSelectedAsientoId(null);
+                        setSelectionError("");
                       }}
                     />
                     <span>
@@ -290,11 +331,12 @@ export default function EventDetailView({
                             ]
                               .filter(Boolean)
                               .join(" ")}
-                            onClick={() =>
+                            onClick={() => {
                               setSelectedAsientoId((curr) =>
                                 curr === asiento.id ? null : asiento.id,
-                              )
-                            }
+                              );
+                              setSelectionError("");
+                            }}
                           >
                             {code}
                           </button>
@@ -311,29 +353,66 @@ export default function EventDetailView({
             )}
 
             {detail.activo && (
-              <div className="panel-footer">
-                {!isAuthenticated ? (
-                  <>
-                    <button
-                      type="button"
-                      className="button button-primary"
-                      onClick={() => onRequireAuth(returnHash)}
-                    >
-                      Ingresar para continuar
-                    </button>
-                    <span>
-                      Al iniciar sesión volverás a este evento sin ejecutar compras automáticas.
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <button type="button" className="button button-secondary" disabled>
-                      Flujo de compra disponible próximamente
-                    </button>
-                    <span>La confirmación y pago se integrarán con el módulo de Compras.</span>
-                  </>
+              <>
+                {selectionError && (
+                  <p
+                    ref={selectionErrorRef}
+                    className="notice notice-error"
+                    role="alert"
+                    tabIndex={-1}
+                  >
+                    {selectionError}
+                  </p>
                 )}
-              </div>
+                <div className="panel-footer">
+                  {!isAuthenticated ? (
+                    <>
+                      <button
+                        type="button"
+                        className="button button-primary"
+                        onClick={() => onRequireAuth(returnHash)}
+                      >
+                        Ingresar para continuar
+                      </button>
+                      <span>
+                        Al iniciar sesión volverás a este evento sin ejecutar compras automáticas.
+                      </span>
+                    </>
+                  ) : checkingCustomerRole ? (
+                    <>
+                      <button type="button" className="button button-primary" disabled>
+                        Verificando permisos...
+                      </button>
+                      <span>Consultando los roles vigentes de tu cuenta.</span>
+                    </>
+                  ) : !hasActiveCustomer ? (
+                    <>
+                      <span className="notice notice-error" role="alert">
+                        Necesitás el rol de cliente activo para comprar entradas.
+                      </span>
+                      <a className="button button-secondary" href="#cuenta">
+                        Ir a mi cuenta
+                      </a>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        className="button button-primary"
+                        disabled={!activeModalidad || activeAvailability === 0}
+                        onClick={handleContinuePurchase}
+                      >
+                        Continuar con la compra
+                      </button>
+                      <span>
+                        {activeAvailability === 0
+                          ? "Sin cupo o asientos disponibles para esta modalidad."
+                          : "Revisarás el resumen antes de confirmar tu entrada."}
+                      </span>
+                    </>
+                  )}
+                </div>
+              </>
             )}
           </div>
         </>

@@ -9,6 +9,12 @@ import AssistantChat from "./AssistantChat";
 import EventEditorView from "./features/organizer/EventEditorView";
 import OrganizerEventsView from "./features/organizer/OrganizerEventsView";
 import PreferencesView from "./features/recommendations/PreferencesView";
+import CheckoutView from "./features/purchases/CheckoutView";
+import ConfirmationView from "./features/purchases/ConfirmationView";
+import MyTicketsView from "./features/purchases/MyTicketsView";
+import type { PendingPurchase } from "./features/purchases/types";
+import type { CompraOut } from "./api/compras";
+import type { EventoDetalle } from "./api/events";
 import { getAccount, IdentityError, register, type Account, type Role } from "./api/identity";
 import {
   canonicalHash,
@@ -43,6 +49,11 @@ export default function App() {
   const [accountFailureKey, setAccountFailureKey] = useState<string | null>(null);
   const [accountRetryTick, setAccountRetryTick] = useState(0);
   const [organizerFlash, setOrganizerFlash] = useState("");
+  const [pendingPurchase, setPendingPurchase] = useState<PendingPurchase | null>(null);
+  const [confirmedSnapshot, setConfirmedSnapshot] = useState<{
+    compra: CompraOut;
+    evento: EventoDetalle | null;
+  } | null>(null);
   const [currentHash, setCurrentHash] = useState<string>(() =>
     initialRoute === "#asistente" ? "#catalogo" : initialRoute,
   );
@@ -100,6 +111,8 @@ export default function App() {
     setAccount(null);
     setAccountFailureKey(null);
     setOrganizerFlash("");
+    setPendingPurchase(null);
+    setConfirmedSnapshot(null);
     setMessage("");
     setPendingNotice("");
     setError("La sesión no es válida. Inicie sesión nuevamente.");
@@ -264,6 +277,8 @@ export default function App() {
     setAccount(null);
     setAccountFailureKey(null);
     setOrganizerFlash("");
+    setPendingPurchase(null);
+    setConfirmedSnapshot(null);
     setPendingReturnHash(null);
     setPendingNotice("");
     setEmail("");
@@ -462,7 +477,7 @@ export default function App() {
     return (
       <section className="panel notice-panel" aria-label="Acceso restringido de cliente">
         <p className="notice notice-error" role="alert">
-          Necesitás el rol de cliente activo para acceder a preferencias y recomendaciones.
+          Necesitás el rol de cliente activo para comprar, consultar tus entradas o acceder a preferencias y recomendaciones.
         </p>
         <div className="role-actions">
           <a
@@ -504,9 +519,77 @@ export default function App() {
           <EventDetailView
             eventoId={route.eventoId}
             isAuthenticated={Boolean(session)}
+            hasActiveCustomer={hasActiveCustomer}
+            checkingCustomerRole={checkingPermissions || accountFailed}
             onBack={() => navigate("#catalogo")}
             onRequireAuth={handleRequireAuth}
+            onContinuePurchase={(selection) => {
+              setPendingPurchase(selection);
+              navigate("#compra");
+            }}
           />
+        </main>
+      )}
+
+      {(route.kind === "compra" ||
+        route.kind === "confirmacion" ||
+        route.kind === "entradas") && (
+        <main className="page-content">
+          {showRestoringState ? (
+            <div className="panel">
+              <div className="state" role="status">
+                Restaurando sesión...
+              </div>
+            </div>
+          ) : accountFailed ? (
+            <section className="panel notice-panel">{renderPermissionsFailure()}</section>
+          ) : checkingPermissions || !account || !session ? (
+            <div className="panel">
+              <div className="state" role="status">
+                Verificando permisos...
+              </div>
+            </div>
+          ) : !hasActiveCustomer ? (
+            renderCustomerRestrictedNotice()
+          ) : route.kind === "compra" ? (
+            <CheckoutView
+              token={session.access_token}
+              selection={pendingPurchase}
+              onBackToEvent={(id) => navigate(`#eventos/${encodeURIComponent(id)}`)}
+              onExploreCatalog={() => navigate("#catalogo")}
+              onInvalidSession={invalidateSession}
+              onConfirmed={(compra) => {
+                setConfirmedSnapshot({ compra, evento: pendingPurchase?.evento ?? null });
+                setPendingPurchase(null);
+                navigate(`#confirmacion/${encodeURIComponent(compra.id)}`);
+              }}
+            />
+          ) : route.kind === "confirmacion" ? (
+            <ConfirmationView
+              token={session.access_token}
+              compraId={route.compraId}
+              initialCompra={
+                confirmedSnapshot?.compra.id === route.compraId ? confirmedSnapshot.compra : null
+              }
+              initialEvento={
+                confirmedSnapshot?.compra.id === route.compraId ? confirmedSnapshot.evento : null
+              }
+              onInvalidSession={invalidateSession}
+              onGoToTickets={() => navigate("#entradas")}
+              onExploreCatalog={() => navigate("#catalogo")}
+            />
+          ) : (
+            <MyTicketsView
+              token={session.access_token}
+              onInvalidSession={invalidateSession}
+              onSelectCompra={(compra, evento) => {
+                setConfirmedSnapshot({ compra, evento });
+                navigate(`#confirmacion/${encodeURIComponent(compra.id)}`);
+              }}
+              onExploreCatalog={() => navigate("#catalogo")}
+              onGoToPreferences={() => navigate("#preferencias")}
+            />
+          )}
         </main>
       )}
 

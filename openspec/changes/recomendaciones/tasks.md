@@ -3,7 +3,7 @@
 ## 0. Contratos y vistas web de Compras
 
 - [x] 0.1 Acordar los detalles pendientes de los contratos de preferencias y recomendaciones (`GET`, `PUT`, `DELETE /compras/preferencias` y `GET /compras/recomendaciones`) con ejemplos para desarrollar contra catálogo simulado.
-- [ ] 0.2 Incorporar compra de una entrada y consulta de compras propias (`#mis-entradas`) en la web sobre la base compartida; verificar selección general o numerada, sesión y generación de historial real.
+- [x] 0.2 Incorporar compra de una entrada y consulta de compras propias (`#mis-entradas`) en la web sobre la base compartida; verificar selección general o numerada, sesión y generación de historial real.
 
 ## 1. Preferencias y recomendaciones
 
