@@ -1,4 +1,5 @@
 import ipaddress
+import json
 import math
 import os
 from dataclasses import dataclass, field
@@ -81,3 +82,25 @@ def load_identity_config() -> IdentityConfig:
         )
     except (KeyError, OSError, TypeError, ValueError):
         raise ValueError("Identity configuration unavailable") from None
+
+
+def load_reservations_service_credentials() -> dict[str, dict]:
+    """Load and validate service credentials authorized to manage reservations."""
+    try:
+        raw = os.environ["RESERVATIONS_SERVICE_CREDENTIALS_JSON"]
+        services = json.loads(raw)
+        if not isinstance(services, dict):
+            raise ValueError("Invalid service configuration")
+        for service_id, entry in services.items():
+            if (
+                not isinstance(service_id, str)
+                or not service_id
+                or not isinstance(entry, dict)
+                or not isinstance(entry.get("token"), str)
+                or not entry["token"]
+                or not isinstance(entry.get("reservations_write"), bool)
+            ):
+                raise ValueError("Invalid service configuration")
+        return services
+    except (KeyError, TypeError, ValueError):
+        raise ValueError("Reservations service configuration unavailable") from None

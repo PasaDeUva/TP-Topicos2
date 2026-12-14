@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import (
 )
 
 from app.database import get_session
-from app.identity import current_organizer
+from app.identity import authorize_reservations_service, current_organizer
 from app.main import app
 from app.models import Base
 
@@ -71,6 +71,7 @@ async def session(engine) -> AsyncGenerator[AsyncSession, None]:
 async def client(session: AsyncSession) -> AsyncGenerator[AsyncClient, None]:
     app.dependency_overrides[get_session] = lambda: session
     app.dependency_overrides[current_organizer] = lambda: TEST_OWNER_ID
+    app.dependency_overrides[authorize_reservations_service] = lambda: "purchases"
     async with AsyncClient(
         transport=ASGITransport(app=app), base_url="http://test"
     ) as c:
@@ -91,6 +92,7 @@ async def concurrent_client(session_factory) -> AsyncGenerator[AsyncClient, None
 
     app.dependency_overrides[get_session] = _get_concurrent_session
     app.dependency_overrides[current_organizer] = lambda: TEST_OWNER_ID
+    app.dependency_overrides[authorize_reservations_service] = lambda: "purchases"
     async with AsyncClient(
         transport=ASGITransport(app=app), base_url="http://test"
     ) as c:

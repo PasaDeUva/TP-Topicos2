@@ -11,7 +11,7 @@ from sqlalchemy.orm import selectinload
 from app.cache import CatalogoCache, build_catalogo_cache_key, get_catalogo_cache
 from app.config import settings
 from app.database import get_session
-from app.identity import current_organizer
+from app.identity import authorize_reservations_service, current_organizer
 from app.models import Asiento, Evento, Modalidad, Reserva, Sector
 from app.schemas import (
     CatalogoPaginaOut,
@@ -430,6 +430,7 @@ async def obtener_disponibilidad(
     "/{evento_id}/modalidades/{modalidad_id}/reservas",
     response_model=ReservaOut,
     status_code=201,
+    dependencies=[Depends(authorize_reservations_service)],
 )
 async def crear_reserva(
     evento_id: uuid.UUID,
@@ -601,6 +602,7 @@ async def crear_reserva(
 @router.delete(
     "/{evento_id}/modalidades/{modalidad_id}/reservas/{reserva_id}",
     response_model=LiberacionOut,
+    dependencies=[Depends(authorize_reservations_service)],
 )
 async def liberar_reserva(
     evento_id: uuid.UUID,
@@ -643,6 +645,7 @@ async def liberar_reserva(
 @router.post(
     "/{evento_id}/modalidades/{modalidad_id}/reservas/{reserva_id}/confirmar",
     response_model=ConfirmacionOut,
+    dependencies=[Depends(authorize_reservations_service)],
 )
 async def confirmar_reserva(
     evento_id: uuid.UUID,
