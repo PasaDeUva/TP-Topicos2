@@ -6,9 +6,12 @@ export type AppRoute =
   | { kind: "admin" }
   | { kind: "organizador" }
   | { kind: "editar"; eventoId?: string }
+  | { kind: "compra" }
+  | { kind: "confirmacion"; compraId: string }
+  | { kind: "entradas" }
   | {
       kind: "section";
-      hash: "#preferencias" | "#entradas" | "#compra" | "#asistente";
+      hash: "#preferencias" | "#asistente";
       title: string;
       eyebrow: string;
       description: string;
@@ -49,15 +52,19 @@ export function parseRoute(hash: string): AppRoute {
       protected: true,
     };
   }
-  if (clean === "#entradas" || clean === "#mis-entradas") {
-    return {
-      kind: "section",
-      hash: "#entradas",
-      eyebrow: "Tu próxima salida",
-      title: "Mis entradas",
-      description: "Esta vista integrará el historial de tus entradas confirmadas.",
-      protected: true,
-    };
+  if (clean === "#entradas" || clean === "#mis-entradas" || clean === "#confirmacion") {
+    return { kind: "entradas" };
+  }
+  if (clean.startsWith("#confirmacion/")) {
+    const rawId = clean.slice("#confirmacion/".length).trim();
+    if (rawId) {
+      try {
+        return { kind: "confirmacion", compraId: decodeURIComponent(rawId) };
+      } catch {
+        return { kind: "confirmacion", compraId: rawId };
+      }
+    }
+    return { kind: "entradas" };
   }
   if (clean === "#organizador") {
     return { kind: "organizador" };
@@ -77,14 +84,7 @@ export function parseRoute(hash: string): AppRoute {
     return { kind: "editar" };
   }
   if (clean === "#compra") {
-    return {
-      kind: "section",
-      hash: "#compra",
-      eyebrow: "Proceso de compra",
-      title: "Compra de entradas",
-      description: "Seleccioná un evento desde el catálogo antes de iniciar una compra.",
-      protected: true,
-    };
+    return { kind: "compra" };
   }
   if (clean === "#asistente") {
     return {
@@ -105,7 +105,10 @@ export function isProtectedRoute(route: AppRoute): boolean {
     route.kind === "cuenta" ||
     route.kind === "admin" ||
     route.kind === "organizador" ||
-    route.kind === "editar"
+    route.kind === "editar" ||
+    route.kind === "compra" ||
+    route.kind === "confirmacion" ||
+    route.kind === "entradas"
   ) {
     return true;
   }
@@ -129,14 +132,23 @@ export function canonicalHash(route: AppRoute): string {
       return "#organizador";
     case "editar":
       return route.eventoId ? `#editar/${encodeURIComponent(route.eventoId)}` : "#editar";
+    case "compra":
+      return "#compra";
+    case "confirmacion":
+      return `#confirmacion/${encodeURIComponent(route.compraId)}`;
+    case "entradas":
+      return "#entradas";
     case "section":
       return route.hash;
   }
 }
 
 export function protectedRouteNotice(route: AppRoute): string {
-  if (route.kind === "section" && route.hash === "#compra") {
+  if (route.kind === "compra") {
     return "Iniciá sesión como cliente para continuar con la compra.";
+  }
+  if (route.kind === "confirmacion" || route.kind === "entradas") {
+    return "Iniciá sesión como cliente para consultar tus entradas.";
   }
   if (route.kind === "organizador" || route.kind === "editar") {
     return "Iniciá sesión como organizador habilitado para gestionar eventos.";

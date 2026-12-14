@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import Navbar from "../src/components/Navbar";
 import Footer from "../src/components/Footer";
+import { canonicalHash, isProtectedRoute, parseRoute } from "../src/session/routes";
 
 afterEach(() => {
   cleanup();
@@ -87,5 +88,25 @@ describe("Navbar and Footer", () => {
       <Navbar isAuthenticated={true} account={account} currentHash="#editar/ev-1" />,
     );
     expect(screen.getByRole("link", { name: "Mis eventos" }).getAttribute("aria-current")).toBe("page");
+  });
+
+  it("parses protected purchase routes (#compra, #confirmacion/:id, #entradas, #mis-entradas)", () => {
+    const compra = parseRoute("#compra");
+    expect(compra).toEqual({ kind: "compra" });
+    expect(isProtectedRoute(compra)).toBe(true);
+    expect(canonicalHash(compra)).toBe("#compra");
+
+    const confirmacion = parseRoute("#confirmacion/cmp-1%202");
+    expect(confirmacion).toEqual({ kind: "confirmacion", compraId: "cmp-1 2" });
+    expect(isProtectedRoute(confirmacion)).toBe(true);
+    expect(canonicalHash(confirmacion)).toBe("#confirmacion/cmp-1%202");
+
+    const entradas = parseRoute("#entradas");
+    expect(entradas).toEqual({ kind: "entradas" });
+    expect(isProtectedRoute(entradas)).toBe(true);
+    expect(canonicalHash(entradas)).toBe("#entradas");
+
+    expect(parseRoute("#mis-entradas")).toEqual({ kind: "entradas" });
+    expect(parseRoute("#confirmacion")).toEqual({ kind: "entradas" });
   });
 });
