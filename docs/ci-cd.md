@@ -12,8 +12,9 @@ git config core.hooksPath .githooks
 - **Antes del push:** `pre-push` corre los tests backend y frontend con Docker
   Compose. Docker debe estar iniciado y el hook bloquea el push si falla una
   suite o falta `compose.yaml`.
-  El hook usa `--no-deps`, así que no levanta las bases de datos de las que
-  dependen los tests. Ver [requisito previo del pre-push](#requisito-previo-del-pre-push).
+  Para `backend-tests`, Compose levanta automáticamente sus dependencias (bases
+  de datos, `redis` e `identity-test-db-init`); solo `web-app npm test` corre
+  con `--no-deps`. Ver [requisito previo del pre-push](#requisito-previo-del-pre-push).
 - **Al publicar una rama:** se crea un PR a `development` para `feature/*` y
   `bugfix/*`, o a `master` para `release/*` y `hotfix/*`. Los pushes siguientes
   reutilizan el PR abierto de esa rama.
@@ -31,22 +32,13 @@ en GitHub](../README.md#proteccion-de-ramas-en-github).
 
 ## Requisito previo del pre-push
 
-`pre-push` ejecuta `backend-tests` con `--no-deps`, por lo que Compose no
-levanta los servicios de los que dependen los tests. Antes de hacer push, las
-bases de datos de test deben estar corriendo:
-
-```bash
-docker compose up -d --wait identity-dev-db events-db
-docker compose up -d identity-test-db-init
-```
-
-Si se omite este paso, los tests de Identity fallan al correr
-`alembic upgrade head` con el error `Name or service not known`. El host
-`identity-dev-db` no resuelve porque su contenedor no está levantado. En un
-clon nuevo el push falla hasta que se levantan las bases.
+`pre-push` ejecuta `backend-tests` sin `--no-deps`, por lo que Compose levanta
+automáticamente `identity-dev-db`, `events-db`, `compras-db`, `redis` e
+`identity-test-db-init` si no estaban corriendo. Solo `web-app npm test` usa
+`--no-deps` porque no requiere servicios externos.
 
 Como el CI (`.github/workflows/ci.yml`) levanta sus propias dependencias antes
-de cada paso, no tiene este problema.
+de cada paso, mantiene `--no-deps` en `backend-tests`.
 
 ## Excepción: omitir hooks
 
