@@ -329,11 +329,13 @@ async def test_model_preference_saves_only_installed_models_and_can_reset(monkey
         invalid = await client.put(
             "/asistente/modelo", json={"modelo": "not-installed:latest"}
         )
+        missing = await client.put("/asistente/modelo", json={})
         reset = await client.put("/asistente/modelo", json={"modelo": None})
 
     assert saved.status_code == 200
     assert saved.json()["modelo_seleccionado"] == "llama3.2:latest"
     assert invalid.status_code == 422
+    assert missing.status_code == 400
     assert reset.status_code == 200
     assert reset.json()["modelo_seleccionado"] is None
     assert await store.get_model_preference() is None
@@ -625,6 +627,35 @@ async def test_weekend_clarification_is_saved_without_daily_quota(monkeypatch):
     assert UUID(body["conversacion_id"])
     assert not store.reservations
     assert len(store.conversations) == 1
+
+
+@pytest.mark.asyncio
+async def test_weekend_option_does_not_depend_on_ollama_availability(monkeypatch):
+    now = datetime(2026, 12, 11, 12, tzinfo=ZoneInfo("America/Argentina/Buenos_Aires"))
+    monkeypatch.setattr(assistant_router, "_local_now", lambda: now)
+    ollama = FakeOllama(_intent(periodo_relativo="proximo_fin_de_semana"))
+    client, store = await _client(monkeypatch, ollama.intent, FakeEvents())
+    monkeypatch.setitem(app.dependency_overrides, _GET_OLLAMA_CLIENT, lambda: ollama)
+    await store.set_model_preference("llama3.2:latest")
+    async with client:
+        first = await client.post(
+            "/asistente/mensajes", json={"mensaje": "Próximo fin de semana"}
+        )
+
+        async def unavailable():
+            raise OllamaUnavailable()
+
+        ollama.list_models = unavailable
+        second = await client.post(
+            "/asistente/mensajes",
+            json={
+                "conversacion_id": first.json()["conversacion_id"],
+                "opcion": "siguiente",
+            },
+        )
+    assert second.status_code == 200
+    assert second.json()["estado"] == "sin_resultados"
+    assert len(ollama.calls) == 1
 
 
 @pytest.mark.asyncio
