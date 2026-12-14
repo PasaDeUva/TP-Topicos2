@@ -1,6 +1,6 @@
 # ADR-0016: Módulo de recomendaciones en Compras
 
-- Estado: Propuesto
+- Estado: Aceptado
 - Fecha: 2026-11-30
 
 ## Contexto

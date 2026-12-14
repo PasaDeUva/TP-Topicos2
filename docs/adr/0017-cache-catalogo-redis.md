@@ -1,6 +1,6 @@
 # ADR-0017: Cache del catálogo descriptivo con Redis
 
-- Estado: Propuesto
+- Estado: Aceptado
 - Fecha: 2026-11-30
 
 ## Contexto
