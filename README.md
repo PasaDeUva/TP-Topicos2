@@ -7,8 +7,10 @@
 ## Tecnologías
 
 - **Backend:** Python 3.12, FastAPI 0.115, SQLAlchemy 2.0 (asyncio / psycopg v3), Alembic 1.14, Pydantic v2.
-- **Bases de datos:** PostgreSQL 16 (instancias y bases de datos aisladas por servicio).
+- **Bases de datos & Caché:** PostgreSQL 16 (instancias y bases de datos aisladas por servicio) y Redis 7 (caché de catálogo, estado conversacional, cuotas y preferencias del asistente).
 - **Frontend:** React 19, TypeScript, Vite, Tailwind CSS.
+- **Asistente Conversacional (IA):** Ollama (instancia local en el host o contenedorizada con perfil opcional, modelo predeterminado `qwen2.5:3b`).
+- **Observabilidad:** Prometheus y Grafana (métricas HTTP por microservicio).
 - **Seguridad & Autenticación:** Claves asimétricas RSA (JWT RS256), cookies de sesión HttpOnly con protección CSRF (SameSite Strict), rotación de tokens y lista de revocación centralizada en Identity.
 - **Infraestructura:** Docker & Docker Compose.
 - **Especificaciones:** OpenSpec en Markdown.
@@ -25,21 +27,26 @@ TP-Topicos2/
 ├── backend/
 │   ├── identity-service/   # Cuentas, roles, autenticación JWT/cookies y revocación de sesiones
 │   ├── events-service/     # Catálogo de eventos, modalidades (general y numerada), inventario y reservas
-│   └── compras-service/    # Registro y consulta de compras con idempotencia e integración con Identity y Events
+│   └── compras-service/    # Registro/consulta de compras, recomendaciones personalizadas y asistente conversacional
 ├── frontend/
-│   └── web-app/            # Aplicación web principal (autenticación, registro, panel de administración de organizadores)
+│   └── web-app/            # Aplicación web principal (catálogo, compras, recomendaciones, asistente y panel admin)
+├── observability/          # Configuración de Prometheus y tableros aprovisionados de Grafana
 ├── docs/                   # Documentación técnica, consigna, glosario y ADRs (Architecture Decision Records)
 └── openspec/               # Especificaciones OpenSpec (specs vigentes, cambios y archivo)
 ```
 
 ### Mapa de Microservicios y Puertos en Desarrollo
 
-| Servicio / Contenedor | Puerto Host | Descripción | Base de datos |
+| Servicio / Contenedor | Puerto Host | Descripción | Base de datos / Persistencia |
 |---|---|---|---|
 | `identity-service` | `8002` | Autenticación, registro, gestión de roles y sesiones web | `identity_db` (puerto `5435`) |
 | `events-service` | `8001` | Gestión de catálogo de eventos, modalidades, sectores, asientos y reservas | `events_db` (puerto `5433`) |
-| `compras-service` | `8003` | Registro y consulta de compras de entradas con validación e idempotencia | `compras_db` (puerto `5436`) |
-| `web-app` | `5174` | Aplicación web (React + Vite) con proxy integrado para `/auth` y `/admin` | N/A |
+| `compras-service` | `8003` | Compras con idempotencia, recomendaciones y asistente conversacional (`/asistente`) | `compras_db` (puerto `5436`) |
+| `web-app` | `5174` | Aplicación web (React + Vite) con proxy integrado para APIs | N/A |
+| `redis` | Interno (`6379`) | Caché de catálogo, estado de conversaciones, cuotas y modelo activo del asistente | Volumen `redis-data` |
+| `ollama` *(perfil `ollama`)* | `11434` *(opcional)* | Motor LLM local en contenedor para el asistente (junto con `ollama-init`) | Volumen `ollama-data` |
+| `prometheus` | `9090` | Recolección de métricas HTTP de los microservicios | Volumen `prometheus-data` |
+| `grafana` | `3000` *(solo local)* | Visualización de tableros de métricas HTTP | Volumen `grafana-data` |
 
 > **Nota:** Todos los puertos del host son parametrizables a través de variables de entorno (ver `.env.example`).
 
