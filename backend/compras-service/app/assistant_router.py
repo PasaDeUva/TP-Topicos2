@@ -33,7 +33,7 @@ from app.events_client import (
     EventsServiceError,
     get_events_client,
 )
-from app.identity import authorized_account
+from app.identity import authorized_account, authorized_admin
 from app.ollama_client import (
     AssistantIntent,
     OllamaClient,
@@ -97,6 +97,18 @@ class AssistantResponse(BaseModel):
     reinicia_en: datetime | None = None
 
 
+class AssistantModelsResponse(BaseModel):
+    modelos: list[str]
+    modelo_predeterminado: str
+    modelo_seleccionado: str | None
+
+
+class AssistantModelPreferenceIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    modelo: str | None = Field(min_length=1, max_length=200)
+
+
 @lru_cache(maxsize=1)
 def get_assistant_store() -> AssistantStore:
     client = Redis.from_url(settings.assistant_redis_url, decode_responses=True)
@@ -129,6 +141,71 @@ async def _current_account(
     if credentials is None:
         return None
     return await authorized_account(credentials.credentials)
+
+
+async def _current_admin(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+) -> uuid.UUID:
+    if credentials is None:
+        raise HTTPException(status_code=401, detail="authentication required")
+    return await authorized_admin(credentials.credentials)
+
+
+@router.get("/modelos", response_model=AssistantModelsResponse)
+async def list_assistant_models(
+    admin_id: uuid.UUID = Depends(_current_admin),
+    ollama: OllamaClient = Depends(get_ollama_client),
+    store: AssistantStore = Depends(get_assistant_store),
+) -> AssistantModelsResponse:
+    try:
+        models = await ollama.list_models()
+        selected_model = await store.get_model_preference()
+    except (
+        AssistantStoreUnavailable,
+        OllamaConfigurationError,
+        OllamaInvalidResponse,
+        OllamaUnavailable,
+    ):
+        raise HTTPException(status_code=503, detail="model list unavailable") from None
+    if selected_model is not None and selected_model not in models:
+        try:
+            cleared = await store.clear_model_if_unchanged(selected_model)
+            selected_model = None if cleared else await store.get_model_preference()
+        except AssistantStoreUnavailable:
+            raise HTTPException(
+                status_code=503, detail="model preference unavailable"
+            ) from None
+    return AssistantModelsResponse(
+        modelos=models,
+        modelo_predeterminado=settings.ollama_model,
+        modelo_seleccionado=selected_model,
+    )
+
+
+@router.put("/modelo", response_model=AssistantModelsResponse)
+async def set_assistant_model(
+    payload: AssistantModelPreferenceIn,
+    admin_id: uuid.UUID = Depends(_current_admin),
+    store: AssistantStore = Depends(get_assistant_store),
+    ollama: OllamaClient = Depends(get_ollama_client),
+) -> AssistantModelsResponse:
+    try:
+        models = await ollama.list_models()
+    except (OllamaConfigurationError, OllamaInvalidResponse, OllamaUnavailable):
+        raise HTTPException(status_code=503, detail="model list unavailable") from None
+    if payload.modelo is not None and payload.modelo not in models:
+        raise HTTPException(status_code=422, detail="model not installed")
+    try:
+        await store.set_model_preference(payload.modelo)
+    except AssistantStoreUnavailable:
+        raise HTTPException(
+            status_code=503, detail="model preference unavailable"
+        ) from None
+    return AssistantModelsResponse(
+        modelos=models,
+        modelo_predeterminado=settings.ollama_model,
+        modelo_seleccionado=payload.modelo,
+    )
 
 
 def _local_now() -> datetime:
@@ -224,8 +301,7 @@ def _matches_intent(event: dict, intent: AssistantIntent) -> bool:
     if intent.tipo_modalidad:
         modalities = event.get("modalidades")
         if not isinstance(modalities, list) or not any(
-            isinstance(modality, dict)
-            and modality.get("tipo") == intent.tipo_modalidad
+            isinstance(modality, dict) and modality.get("tipo") == intent.tipo_modalidad
             for modality in modalities
         ):
             return False
@@ -371,6 +447,30 @@ async def post_message(
             status_code=503,
         )
 
+    if payload.mensaje is not None:
+        try:
+            selected_model = await store.get_model_preference()
+            if selected_model is not None:
+                available_models = await ollama.list_models()
+                if selected_model not in available_models:
+                    return respond(
+                        "no_disponible",
+                        "El modelo configurado no está instalado. "
+                        "Contactá al administrador.",
+                        status_code=503,
+                    )
+                ollama = ollama.with_model(selected_model)
+        except AssistantStoreUnavailable:
+            return respond(
+                "no_disponible",
+                "No pude cargar la configuración del modelo. Probá de nuevo.",
+                status_code=503,
+            )
+        except (OllamaConfigurationError, OllamaInvalidResponse, OllamaUnavailable):
+            return respond(
+                "no_disponible", "No se pudo consultar Ollama.", status_code=503
+            )
+
     if payload.conversacion_id is None:
         assert payload.mensaje is not None
         try:
@@ -407,9 +507,7 @@ async def post_message(
                 start = friday - timedelta(days=friday.weekday() - 4)
             else:
                 start = (
-                    friday
-                    - timedelta(days=friday.weekday() - 4)
-                    + timedelta(days=7)
+                    friday - timedelta(days=friday.weekday() - 4) + timedelta(days=7)
                 )
             intent = intent.model_copy(
                 update={
