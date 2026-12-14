@@ -1,5 +1,6 @@
 services:
   backend-tests:
+    profiles: ["test"]
     build:
       context: .
       dockerfile: backend/Dockerfile.tests
@@ -79,6 +80,7 @@ services:
       retries: 10
 
   identity-test-db-init:
+    profiles: ["test"]
     image: postgres:16-alpine
     environment:
       PGPASSWORD: identity
@@ -154,6 +156,11 @@ services:
     depends_on:
       events-db:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/metrics', timeout=2)"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
   compras-db:
     image: postgres:16-alpine
@@ -207,7 +214,33 @@ services:
       redis:
         condition: service_healthy
       events-service:
-        condition: service_started
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/metrics', timeout=2)"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  seed:
+    profiles: ["seed"]
+    build:
+      context: .
+      dockerfile: backend/Dockerfile.tests
+    command: ["python", "scripts/seed_demo.py"]
+    environment:
+      IDENTITY_URL: http://identity-service:8000
+      EVENTS_URL: http://events-service:8000
+      PURCHASES_URL: http://compras-service:8000
+      IDENTITY_ADMIN_EMAIL: ${IDENTITY_ADMIN_EMAIL:-admin@example.com}
+      IDENTITY_ADMIN_PASSWORD: ${IDENTITY_ADMIN_PASSWORD:-local-admin-password}
+    depends_on:
+      identity-service:
+        condition: service_healthy
+      events-service:
+        condition: service_healthy
+      compras-service:
+        condition: service_healthy
+    restart: "no"
 
   ollama:
     image: ollama/ollama:0.40.22

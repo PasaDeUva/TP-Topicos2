@@ -19,5 +19,5 @@ if [ ! -f "$compose_file" ]; then
   exit 1
 fi
 
-docker compose --project-directory "$repo_root" -f "$compose_file" run --build --rm --no-deps backend-tests
+docker compose --project-directory "$repo_root" -f "$compose_file" run --build --rm backend-tests
 docker compose --project-directory "$repo_root" -f "$compose_file" run --build --rm --no-deps web-app npm test

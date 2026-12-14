@@ -89,6 +89,17 @@ docker compose up -d --build
 
 > **Nota sobre Ollama:** Con la configuración predeterminada de `.env.example`, estos comandos **no** levantan un contenedor de Ollama; `compras-service` apunta a Ollama corriendo en tu máquina host (`http://host.docker.internal:11434`). Si querés levantar Ollama también en contenedor, configurá `COMPOSE_PROFILES=ollama` y `OLLAMA_BASE_URL=http://ollama:11434` en `.env`, o ejecutá `docker compose --profile ollama up -d --build` (con `OLLAMA_BASE_URL=http://ollama:11434`).
 
+### Modos de arranque (limpio, seed de prueba y tests)
+
+- **Modo normal (aplicación limpia):** `docker compose up -d --build` levanta solo los servicios de la plataforma sin ejecutar tests ni modificar tus bases locales.
+- **Modo con datos de prueba (perfil `seed`):** `docker compose --profile seed up -d --build` ejecuta el script idempotente `backend/scripts/seed_demo.py` una vez que los servicios están saludables, sin pisar datos previos en las bases locales. Carga:
+  - **1 admin:** `admin@example.com` / `local-admin-password` (o el definido en `.env`)
+  - **2 clientes:** `cliente1@example.com`, `cliente2@example.com` (contraseña `seed-password-123`)
+  - **3 organizadores habilitados:** `organizador1@example.com`, `organizador2@example.com`, `organizador3@example.com` (contraseña `seed-password-123`)
+  - **6 eventos variados:** 2 agotados, 2 vendidos aproximadamente a la mitad y 2 disponibles completos (en modalidades `general` y `numerado`).
+  - **Cargar el seed con el entorno ya levantado:** si ya iniciaste con `docker compose up -d --build`, no hace falta apagar nada; ejecutá `docker compose --profile seed run --rm seed` para cargar los datos contra los servicios activos y eliminar ese contenedor temporal al terminar. (Si arrancás desde cero junto con Ollama en contenedor, usá `docker compose --profile ollama --profile seed up -d --build`).
+- **Modo de pruebas (perfil `test`):** `docker compose run --build --rm backend-tests` (o `docker compose --profile test up --build`) inicializa y usa las bases aisladas `*_test` sin afectar las bases de desarrollo `*_db`.
+
 ### URLs y Documentación Interactiva
 
 - **Aplicación Web:** <http://localhost:5174>
