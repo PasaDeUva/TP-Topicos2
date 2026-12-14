@@ -81,7 +81,7 @@ La conversación pertenece al dispositivo o cuenta que la inició y vence seis h
 
 El navegador no envía una ruta de recomendaciones ni un identificador de cliente al asistente. Ollama clasifica la consulta internamente como `buscar` o `recomendar`. Para `recomendar`, el visitante recibe una indicación de iniciar sesión y no se consultan preferencias ni historial. El cliente autenticado se obtiene exclusivamente del token validado por Compras.
 
-El contrato propuesto para `GET /compras/recomendaciones` requiere una sesión válida de cliente. El endpoint aún depende de la implementación de la vertical de Compras. El Asistente y la vista `#preferencias` deben usar el mismo caso de uso dentro de `compras-service`; el Asistente no debe hacer una llamada HTTP de vuelta al propio servicio. El caso de uso recibe la identidad validada del cliente y devuelve:
+El endpoint `GET /compras/recomendaciones` requiere una sesión válida de cliente. El Asistente y la vista `#preferencias` usan el mismo caso de uso dentro de `compras-service`; el Asistente no hace una llamada HTTP de vuelta al propio servicio. El caso de uso recibe la identidad validada del cliente y devuelve:
 
 ```json
 {
@@ -106,7 +106,7 @@ El contrato propuesto para `GET /compras/recomendaciones` requiere una sesión v
 
 `criterio` es `preferencias`, `historial` o `proximos`; si no hay coincidencias, `eventos` es una lista vacía. Cada evento conserva el formato descriptivo de Eventos (`venue`, no inventario ni disponibilidad). El Asistente adapta `venue` a `lugar` al construir su respuesta. El ejemplo compartido está en `contracts/assistant/recommendations-response.json`.
 
-Este contrato lo propone la vertical Asistente y se adaptará si Compras publica una forma compatible distinta. El caso de uso solo procesa al cliente autenticado que Compras valida; un cliente sin rol `cliente` activo recibe un rechazo de autorización sin datos personales. Los errores del caso de uso o del catálogo se presentan como indisponibilidad y liberan la reserva de cuota si no se completó una respuesta.
+El caso de uso solo procesa al cliente autenticado que Compras valida; una cuenta sin rol `cliente` activo recibe un rechazo de autorización sin datos personales. Los errores del caso de uso o del catálogo se presentan como indisponibilidad y liberan la reserva de cuota si no se completó una respuesta.
 
 ## Límites y errores
 

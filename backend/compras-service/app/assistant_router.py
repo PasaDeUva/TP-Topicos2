@@ -12,8 +12,10 @@ from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from redis.asyncio import Redis
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.assistant_recommendations import (
+    ComprasRecommendationProvider,
     RecommendationAccessDenied,
     RecommendationProvider,
     RecommendationProviderUnavailable,
@@ -27,6 +29,7 @@ from app.assistant_store import (
     QuotaReservation,
 )
 from app.config import settings
+from app.database import get_session
 from app.events_client import (
     EventsCatalogQueryError,
     EventsClient,
@@ -130,9 +133,14 @@ def get_ollama_client() -> OllamaClient:
     )
 
 
-def get_recommendation_provider() -> RecommendationProvider | None:
-    """The recommendations vertical supplies this provider when it is integrated."""
-    return None
+def get_recommendation_provider(
+    session: AsyncSession = Depends(get_session),
+    events: EventsClient = Depends(get_events_client),
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+) -> RecommendationProvider:
+    return ComprasRecommendationProvider(
+        session, events, credentials.credentials if credentials else None
+    )
 
 
 async def _current_account(
@@ -674,6 +682,13 @@ async def post_message(
             except AssistantStoreUnavailable:
                 pass
         raise HTTPException(status_code=403, detail="client role required") from None
+    except HTTPException:
+        if reservation is not None:
+            try:
+                await store.release_reservation(reservation)
+            except AssistantStoreUnavailable:
+                pass
+        raise
     except AssistantQuotaExceeded:
         return respond(
             "cuota_agotada",
