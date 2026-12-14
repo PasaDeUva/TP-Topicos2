@@ -158,15 +158,18 @@ async def test_preferencias_requieren_autenticacion():
 async def test_recomendaciones_por_preferencias_coincidencia_parcial_y_empates(
     client: AsyncClient,
 ):
-    target_date = (datetime.now(timezone.utc) + timedelta(days=4)).astimezone(
-        timezone(timedelta(hours=-3))
-    ).date()
+    ev_best_fecha = _future_iso(4, 21)
+    target_date = (
+        datetime.fromisoformat(ev_best_fecha)
+        .astimezone(timezone(timedelta(hours=-3)))
+        .date()
+    )
 
     ev_best = _make_catalog_event(
         event_id="00000000-0000-4000-8000-000000000010",
         nombre="Noche de Música Indie",
         ciudad="Córdoba",
-        fecha=_future_iso(4, 21),
+        fecha=ev_best_fecha,
         modalidades=[{"id": str(uuid.uuid4()), "nombre": "Platea", "tipo": "numerado"}],
     )
     ev_partial = _make_catalog_event(
