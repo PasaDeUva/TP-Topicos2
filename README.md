@@ -87,6 +87,8 @@ O en segundo plano:
 docker compose up -d --build
 ```
 
+> **Nota sobre Ollama:** Con la configuración predeterminada de `.env.example`, estos comandos **no** levantan un contenedor de Ollama; `compras-service` apunta a Ollama corriendo en tu máquina host (`http://host.docker.internal:11434`). Si querés levantar Ollama también en contenedor, configurá `COMPOSE_PROFILES=ollama` y `OLLAMA_BASE_URL=http://ollama:11434` en `.env`, o ejecutá `docker compose --profile ollama up -d --build` (con `OLLAMA_BASE_URL=http://ollama:11434`).
+
 ### URLs y Documentación Interactiva
 
 - **Aplicación Web:** <http://localhost:5174>
@@ -131,6 +133,9 @@ docker compose up -d --build --wait compras-service
 
 # Iniciar Web App
 docker compose up -d --build --wait web-app
+
+# Iniciar Ollama en contenedor e inicializar el modelo (perfil ollama)
+docker compose --profile ollama up -d ollama ollama-init
 ```
 
 Cada servicio ejecuta automáticamente sus migraciones de base de datos pendientes (`alembic upgrade head`) al arrancar el contenedor.
