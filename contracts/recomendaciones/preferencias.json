@@ -1,0 +1,18 @@
+{
+  "get_response": {
+    "texto": "jazz",
+    "lugar": "córdoba",
+    "fecha_desde": "2026-12-18",
+    "fecha_hasta": "2026-12-20",
+    "tipo_modalidad": "general",
+    "actualizado_en": "2026-12-13T10:00:00Z"
+  },
+  "put_request": {
+    "texto": "jazz",
+    "lugar": "córdoba",
+    "fecha_desde": "2026-12-18",
+    "fecha_hasta": "2026-12-20",
+    "tipo_modalidad": "general"
+  },
+  "delete_response_status": 204
+}

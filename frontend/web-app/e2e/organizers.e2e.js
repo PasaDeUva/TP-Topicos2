@@ -7,7 +7,7 @@ test("administrator manages an organizer while a regular user has no panel", asy
   expect(registration.status()).toBe(201);
 
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
+  await page.goto("/#acceso");
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Contraseña").fill("password123");
   await page.getByRole("button", { name: "Ingresar" }).click();
@@ -17,7 +17,7 @@ test("administrator manages an organizer while a regular user has no panel", asy
   const adminContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
   try {
     const adminPage = await adminContext.newPage();
-    await adminPage.goto("http://localhost:15174/");
+    await adminPage.goto("http://localhost:15174/#acceso");
     await adminPage.getByLabel("Email").fill("admin@example.com");
     await adminPage.getByLabel("Contraseña").fill("local-admin-password");
     await adminPage.getByRole("button", { name: "Ingresar" }).click();

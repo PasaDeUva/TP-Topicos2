@@ -35,15 +35,46 @@ El workflow de CI ejecuta el mismo verificador en el paso `Test Identity, Events
 
 | Método | Ruta | Descripción | Códigos HTTP |
 |---|---|---|---|
-| `GET` | `/eventos` | Lista todos los eventos (ordenados por fecha de creación) | `200` |
+| `GET` | `/eventos` | Lista todos los eventos con sus modalidades (incluye `activo=false`) | `200` |
+| `GET` | `/eventos/catalogo` | Catálogo descriptivo público paginado y filtrable sin cupos ni precios | `200`, `400` |
 | `GET` | `/eventos/{id}` | Obtiene el detalle de un evento por su UUID | `200`, `400` (UUID inválido), `404` |
-| `POST` | `/eventos` | Da de alta un nuevo evento con sus modalidades | `201`, `400`, `401`, `403`, `503` |
-| `PUT` | `/eventos/{id}` | Actualización completa con reemplazo de modalidades (preserva `id` y rechaza con 409 si la omitida tiene reservas) | `200`, `400`, `401`, `403`, `404`, `409`, `503` |
+| `POST` | `/eventos` | Da de alta un nuevo evento (`ciudad` y `provincia` obligatorias, `imagen_url` opcional) | `201`, `400`, `401`, `403`, `503` |
+| `PUT` | `/eventos/{id}` | Actualización completa con reemplazo de modalidades (preserva `id`, tolera legacy sin ubicación y rechaza con 409 si la omitida tiene reservas) | `200`, `400`, `401`, `403`, `404`, `409`, `503` |
 | `DELETE` | `/eventos/{id}` | Baja lógica del evento (`activo = false`) | `200`, `400`, `401`, `403`, `404`, `503` |
 | `GET` | `/eventos/{id}/modalidades/{mid}/disponibilidad` | Consulta la cantidad de entradas o asientos disponibles | `200` (`{"disponibles": int}`), `404` |
 | `POST` | `/eventos/{id}/modalidades/{mid}/reservas` | Crea una reserva temporal (soporta `Idempotency-Key` en headers) | `201` (`{"reserva_id": uuid}`), `200` (reintento idempotente), `400`, `404`, `409` |
 | `DELETE` | `/eventos/{id}/modalidades/{mid}/reservas/{reserva_id}` | Libera una reserva activa restituyendo el asiento a `libre` | `200` (`{"status": "liberada"}`), `404`, `409` |
 | `POST` | `/eventos/{id}/modalidades/{mid}/reservas/{reserva_id}/confirmar` | Confirma la venta de una reserva activa pasando el asiento a `vendido` | `200` (`{"status": "confirmada"}`), `404`, `409` |
+
+### Contrato de catálogo descriptivo (`GET /eventos/catalogo`)
+
+Parámetros opcionales e independientes:
+- `ciudad`, `provincia`: filtro case-insensitive exacto tras `trim` (no coincide con eventos previos sin ubicación). Si se envía en blanco responde `400`.
+- `fecha_desde`, `fecha_hasta`: formato `YYYY-MM-DD`, inclusivos en zona Argentina (`UTC-3`). El intervalo máximo es de 365 días (`fecha_desde > fecha_hasta` o > 365 días responde `400`).
+- `pagina` (`>= 1`, default `1`), `tamano` (`>= 1`, default `20`, acotado a `100`). Si `pagina > total_paginas` responde `200` con `eventos: []` y el `total_paginas` real.
+
+```json
+{
+  "eventos": [
+    {
+      "id": "550e8400-e29b-41d4-a716-446655440000",
+      "nombre": "La ciudad suena",
+      "descripcion": "Música en vivo",
+      "fecha": "2027-06-12T20:00:00-03:00",
+      "ciudad": "Córdoba",
+      "provincia": "Córdoba",
+      "venue": "Centro Cultural del Puerto",
+      "imagen_url": null,
+      "modalidades": [
+        {"id": "660e8400-e29b-41d4-a716-446655440001", "nombre": "General", "tipo": "general"},
+        {"id": "660e8400-e29b-41d4-a716-446655440002", "nombre": "Platea", "tipo": "numerado"}
+      ]
+    }
+  ],
+  "pagina": 1,
+  "total_paginas": 1
+}
+```
 
 ### Modelo de Inventario y Tarifas
 
@@ -55,6 +86,16 @@ El workflow de CI ejecuta el mismo verificador en el paso `Test Identity, Events
 
 - `DATABASE_URL`: URL de conexión asíncrona a la base de datos principal (`events_db`). Ejemplo: `postgresql+psycopg://events:events@events-db:5432/events_db`.
 - `TEST_DATABASE_URL`: URL de conexión a la base de datos exclusiva para tests (`events_test`). Ejemplo: `postgresql+psycopg://events:events@events-db:5432/events_test`.
+- `REDIS_URL`: URL opcional de Redis para el cache descriptivo de `GET /eventos/catalogo` (en Compose `redis://redis:6379/0`). Si se omite o Redis cae, consulta directamente PostgreSQL.
+- `CATALOGO_CACHE_TTL_SECONDS`: TTL máximo de respaldo del cache descriptivo en segundos (default y techo `60`).
+- `REDIS_SOCKET_TIMEOUT_SECONDS`: timeout de conexión/operación contra Redis en segundos (default `0.3`).
+
+### Estrategia de cache-aside en catálogo (`ADR-0017`)
+
+- **Qué se cachea:** únicamente la respuesta descriptiva pública paginada de `GET /eventos/catalogo` bajo claves `eventos:catalogo:v{version}:{sha256_de_filtros}`, con filtros de texto normalizados y `tamano` acotado a `100`.
+- **Exclusiones estrictas:** nunca almacena cupos, precios, estados de asientos, reservas ni datos personalizados o credenciales de cuenta; esos datos siempre se resuelven contra PostgreSQL.
+- **Invalidación y concurrencia:** cada alta (`POST`), edición (`PUT`) o baja (`DELETE`) confirmada incrementa atómicamente `eventos:catalogo:version` (`INCR`). Al publicar en Redis tras una lectura de DB, un script Lua verifica atómicamente que la versión vigente coincida con la observada antes de consultar PostgreSQL y fija el TTL restante en milisegundos (`PSETEX`) contado desde el inicio de la lectura original (máximo `60s`). Si la versión cambió, el tiempo se agotó o Redis falló al iniciar la lectura, descarta la escritura en cache para no repoblar datos obsoletos.
+- **Fallback sin bloqueo:** si Redis falla en lecturas, publicaciones o invalidaciones, `events-service` responde desde PostgreSQL sin propagar errores ni bloquear escrituras. Verificación real con Compose en `backend/events-service/scripts/verify_compose.py`.
 
 ## Ejecución local con Docker Compose
 

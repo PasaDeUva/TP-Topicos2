@@ -1,14 +1,16 @@
-# TP-Topicos2
+# Ticket+ (`TP-Topicos2`)
 
-Plataforma web de venta y gestión de entradas para eventos basada en una arquitectura de microservicios. El proyecto se desarrolla con un enfoque **spec-driven**: primero se documenta el comportamiento esperado y después se implementa.
+**Ticket+** es una plataforma web de venta y gestión de entradas para eventos basada en una arquitectura de microservicios. El proyecto se desarrolla con un enfoque **spec-driven**: primero se documenta el comportamiento esperado y después se implementa.
 
 ---
 
 ## Tecnologías
 
 - **Backend:** Python 3.12, FastAPI 0.115, SQLAlchemy 2.0 (asyncio / psycopg v3), Alembic 1.14, Pydantic v2.
-- **Bases de datos:** PostgreSQL 16 (instancias y bases de datos aisladas por servicio).
+- **Bases de datos & Caché:** PostgreSQL 16 (instancias y bases de datos aisladas por servicio) y Redis 7 (caché de catálogo, estado conversacional, cuotas y preferencias del asistente).
 - **Frontend:** React 19, TypeScript, Vite, Tailwind CSS.
+- **Asistente Conversacional (IA):** Ollama (instancia local en el host o contenedorizada con perfil opcional, modelo predeterminado `qwen2.5:3b`).
+- **Observabilidad:** Prometheus y Grafana (métricas HTTP por microservicio).
 - **Seguridad & Autenticación:** Claves asimétricas RSA (JWT RS256), cookies de sesión HttpOnly con protección CSRF (SameSite Strict), rotación de tokens y lista de revocación centralizada en Identity.
 - **Infraestructura:** Docker & Docker Compose.
 - **Especificaciones:** OpenSpec en Markdown.
@@ -25,25 +27,30 @@ TP-Topicos2/
 ├── backend/
 │   ├── identity-service/   # Cuentas, roles, autenticación JWT/cookies y revocación de sesiones
 │   ├── events-service/     # Catálogo de eventos, modalidades (general y numerada), inventario y reservas
-│   └── compras-service/    # Registro y consulta de compras con idempotencia e integración con Identity y Events
+│   └── compras-service/    # Registro/consulta de compras, recomendaciones personalizadas y asistente conversacional
 ├── frontend/
-│   └── web-app/            # Aplicación web principal (autenticación, registro, panel de administración de organizadores)
+│   └── web-app/            # Aplicación web principal (catálogo, compras, recomendaciones, asistente y panel admin)
+├── observability/          # Configuración de Prometheus y tableros aprovisionados de Grafana
 ├── docs/                   # Documentación técnica, consigna, glosario y ADRs (Architecture Decision Records)
 └── openspec/               # Especificaciones OpenSpec (specs vigentes, cambios y archivo)
 ```
 
 ### Mapa de Microservicios y Puertos en Desarrollo
 
-| Servicio / Contenedor | Puerto Host | Descripción | Base de datos |
+| Servicio / Contenedor | Puerto Host | Descripción | Base de datos / Persistencia |
 |---|---|---|---|
 | `identity-service` | `8002` | Autenticación, registro, gestión de roles y sesiones web | `identity_db` (puerto `5435`) |
 | `events-service` | `8001` | Gestión de catálogo de eventos, modalidades, sectores, asientos y reservas | `events_db` (puerto `5433`) |
-| `compras-service` | `8003` | Registro y consulta de compras de entradas con validación e idempotencia | `compras_db` (puerto `5436`) |
-| `web-app` | `5174` | Aplicación web (React + Vite) con proxy integrado para `/auth` y `/admin` | N/A |
+| `compras-service` | `8003` | Compras con idempotencia, recomendaciones y asistente conversacional (`/asistente`) | `compras_db` (puerto `5436`) |
+| `web-app` | `5174` | Aplicación web (React + Vite) con proxy integrado para APIs | N/A |
+| `redis` | Interno (`6379`) | Caché de catálogo, estado de conversaciones, cuotas y modelo activo del asistente | Volumen `redis-data` |
+| `ollama` *(perfil `ollama`)* | `Interno (11434)` | Motor LLM local en contenedor para el asistente (junto con `ollama-init`) | Volumen `ollama-data` |
+| `prometheus` | `9090` | Recolección de métricas HTTP de los microservicios | Volumen `prometheus-data` |
+| `grafana` | `3000` *(solo local)* | Visualización de tableros de métricas HTTP | Volumen `grafana-data` |
 
 > **Nota:** Todos los puertos del host son parametrizables a través de variables de entorno (ver `.env.example`).
 
-Ver también el [Diagrama de Arquitectura (Etapa I)](docs/arquitectura-etapa-1.md).
+Ver también los diagramas de arquitectura: [Etapa I](docs/arquitectura-etapa-1.md) y [Etapa II](docs/arquitectura-etapa-2.md).
 
 ---
 
@@ -79,6 +86,19 @@ O en segundo plano:
 ```bash
 docker compose up -d --build
 ```
+
+> **Nota sobre Ollama:** Con la configuración predeterminada de `.env.example`, estos comandos **no** levantan un contenedor de Ollama; `compras-service` apunta a Ollama corriendo en tu máquina host (`http://host.docker.internal:11434`). Si querés levantar Ollama también en contenedor, configurá `COMPOSE_PROFILES=ollama` y `OLLAMA_BASE_URL=http://ollama:11434` en `.env`, o ejecutá `docker compose --profile ollama up -d --build` (con `OLLAMA_BASE_URL=http://ollama:11434`).
+
+### Modos de arranque (limpio, seed de prueba y tests)
+
+- **Modo normal (aplicación limpia):** `docker compose up -d --build` levanta solo los servicios de la plataforma sin ejecutar tests ni modificar tus bases locales.
+- **Modo con datos de prueba (perfil `seed`):** `docker compose --profile seed up -d --build` ejecuta el script idempotente `backend/scripts/seed_demo.py` una vez que los servicios están saludables, sin pisar datos previos en las bases locales. Carga:
+  - **1 admin:** `admin@example.com` / `local-admin-password` (o el definido en `.env`)
+  - **2 clientes:** `cliente1@example.com`, `cliente2@example.com` (contraseña `seed-password-123`)
+  - **3 organizadores habilitados:** `organizador1@example.com`, `organizador2@example.com`, `organizador3@example.com` (contraseña `seed-password-123`)
+  - **6 eventos variados:** 2 agotados, 2 vendidos aproximadamente a la mitad y 2 disponibles completos (en modalidades `general` y `numerado`).
+  - **Cargar el seed con el entorno ya levantado:** si ya iniciaste con `docker compose up -d --build`, no hace falta apagar nada; ejecutá `docker compose --profile seed run --rm seed` para cargar los datos contra los servicios activos y eliminar ese contenedor temporal al terminar. (Si arrancás desde cero junto con Ollama en contenedor, usá `docker compose --profile ollama --profile seed up -d --build`).
+- **Modo de pruebas (perfil `test`):** `docker compose run --build --rm backend-tests` (o `docker compose --profile test up --build`) inicializa y usa las bases aisladas `*_test` sin afectar las bases de desarrollo `*_db`.
 
 ### URLs y Documentación Interactiva
 
@@ -124,9 +144,25 @@ docker compose up -d --build --wait compras-service
 
 # Iniciar Web App
 docker compose up -d --build --wait web-app
+
+# Iniciar Ollama en contenedor e inicializar el modelo (perfil ollama)
+docker compose --profile ollama up -d ollama ollama-init
 ```
 
 Cada servicio ejecuta automáticamente sus migraciones de base de datos pendientes (`alembic upgrade head`) al arrancar el contenedor.
+
+### Asistente Conversacional (Ollama)
+
+El asistente de `compras-service` utiliza Ollama para interpretar consultas. Podés elegir entre dos modos mediante configuración en `.env` (ver `.env.example`):
+
+- **Modo local (predeterminado, sin perfil):** requiere tener Ollama instalado en la máquina host y el modelo descargado (`ollama pull qwen2.5:3b`). `compras-service` usa `OLLAMA_BASE_URL=http://host.docker.internal:11434`.
+- **Modo contenedor (perfil `ollama`):** evita instalar Ollama en el host. Configurá en `.env`:
+  ```env
+  COMPOSE_PROFILES=ollama
+  OLLAMA_BASE_URL=http://ollama:11434
+  OLLAMA_TIMEOUT_SECONDS=120
+  ```
+  *(O ejecutá `docker compose --profile ollama up -d` con `OLLAMA_BASE_URL=http://ollama:11434`)*. Al iniciar el perfil, `ollama-init` descarga automáticamente el modelo indicado en `OLLAMA_MODEL` (por defecto `qwen2.5:3b`) en el volumen persistente `ollama-data` si aún no existe. El servicio `ollama` solo escucha en la red interna de Compose sin publicar puertos al host (si necesitás depurarlo desde el host, usá un override local ligado únicamente a `127.0.0.1:11434:11434`). En Docker Desktop sin passthrough de GPU, el modelo corre en CPU, por lo que se recomienda subir `OLLAMA_TIMEOUT_SECONDS` (por ejemplo a `120`).
 
 ### Detener el entorno
 
@@ -171,11 +207,13 @@ El repositorio cuenta con configuraciones y sincronización automática de skill
 ## Documentación Técnica
 
 - [Diagrama de Arquitectura (Etapa I)](docs/arquitectura-etapa-1.md)
+- [Diagrama de Arquitectura (Etapa II)](docs/arquitectura-etapa-2.md)
 - [Consigna del trabajo práctico](docs/assignment/Trabajo-final-de-Tpicos-II---2026.pdf)
 - [Guía de Contribución](CONTRIBUTE.md)
 - [Cómo trabajar con OpenSpec](docs/openspec.md)
 - [Desarrollo local y configuración del IDE](docs/local-development.md)
 - [Glosario de términos de la plataforma](docs/glosario.md)
+- [Opciones de modelos para el asistente (planificación)](docs/modelos-asistente.md)
 - [Decisiones arquitectónicas (ADRs)](docs/adr/README.md)
 - [Estrategia de CI/CD y Hooks](docs/ci-cd.md)
 - [Documentación de Backend](backend/README.md)

@@ -3,7 +3,33 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    Field,
+    HttpUrl,
+    TypeAdapter,
+    field_validator,
+    model_validator,
+)
+
+_HTTP_URL_ADAPTER = TypeAdapter(HttpUrl)
+
+
+def _strip_non_empty(value: str) -> str:
+    cleaned = value.strip()
+    if not cleaned:
+        raise ValueError("field must not be empty")
+    return cleaned
+
+
+def _validate_imagen_url(value: str | None) -> str | None:
+    if value is None:
+        return None
+    cleaned = _strip_non_empty(value)
+    if len(cleaned) > 500:
+        raise ValueError("imagen_url exceeds 500 characters")
+    _HTTP_URL_ADAPTER.validate_python(cleaned)
+    return cleaned
 
 
 class AsientoIn(BaseModel):
@@ -84,13 +110,24 @@ class ModalidadOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
-class EventoIn(BaseModel):
+class _EventoBaseIn(BaseModel):
     owner_id: uuid.UUID | None = None
     nombre: str = Field(min_length=1, max_length=255)
     descripcion: str | None = None
     venue: str = Field(min_length=1, max_length=255)
+    imagen_url: str | None = Field(default=None, max_length=500)
     fecha: datetime
     modalidades: list[ModalidadIn] = Field(min_length=1)
+
+    @field_validator("nombre", "venue")
+    @classmethod
+    def validate_required_text(cls, v: str) -> str:
+        return _strip_non_empty(v)
+
+    @field_validator("imagen_url")
+    @classmethod
+    def validate_imagen_url(cls, v: str | None) -> str | None:
+        return _validate_imagen_url(v)
 
     @field_validator("fecha")
     @classmethod
@@ -100,18 +137,77 @@ class EventoIn(BaseModel):
         return v
 
 
+class EventoIn(_EventoBaseIn):
+    ciudad: str = Field(min_length=1, max_length=120)
+    provincia: str = Field(min_length=1, max_length=120)
+
+    @field_validator("ciudad", "provincia")
+    @classmethod
+    def validate_ubicacion_requerida(cls, v: str) -> str:
+        return _strip_non_empty(v)
+
+
+class EventoUpdateIn(_EventoBaseIn):
+    ciudad: str | None = Field(default=None, max_length=120)
+    provincia: str | None = Field(default=None, max_length=120)
+
+    @field_validator("ciudad", "provincia")
+    @classmethod
+    def validate_ubicacion_opcional(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        return _strip_non_empty(v)
+
+    @model_validator(mode="after")
+    def validate_ubicacion_pareada(self) -> "EventoUpdateIn":
+        if (self.ciudad is None) != (self.provincia is None):
+            raise ValueError("ciudad y provincia deben informarse juntas")
+        return self
+
+
 class EventoOut(BaseModel):
     id: uuid.UUID
     owner_id: uuid.UUID
     nombre: str
     descripcion: str | None
     venue: str
+    ciudad: str | None
+    provincia: str | None
+    imagen_url: str | None
     fecha: datetime
     activo: bool
     creado_en: datetime
     modalidades: list[ModalidadOut]
 
     model_config = {"from_attributes": True}
+
+
+class CatalogoModalidadOut(BaseModel):
+    id: uuid.UUID
+    nombre: str
+    tipo: str
+
+    model_config = {"from_attributes": True}
+
+
+class CatalogoEventoOut(BaseModel):
+    id: uuid.UUID
+    nombre: str
+    descripcion: str | None
+    fecha: datetime
+    ciudad: str | None
+    provincia: str | None
+    venue: str
+    imagen_url: str | None
+    modalidades: list[CatalogoModalidadOut]
+
+    model_config = {"from_attributes": True}
+
+
+class CatalogoPaginaOut(BaseModel):
+    eventos: list[CatalogoEventoOut]
+    pagina: int
+    total_paginas: int
 
 
 class DisponibilidadOut(BaseModel):

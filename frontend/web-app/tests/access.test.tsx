@@ -3,8 +3,8 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import App from "../src/App";
 
-vi.mock("../src/sessionCoordinator", async () => {
-  const identity = await import("../src/identity");
+vi.mock("../src/session/sessionCoordinator", async () => {
+  const identity = await import("../src/api/identity");
   return { SessionCoordinator: class {
     restore() { return Promise.reject(new identity.IdentityError(401)); }
     async signIn(email: string, password: string) { return { ...await identity.login(email, password), generation: "test" }; }
@@ -13,12 +13,14 @@ vi.mock("../src/sessionCoordinator", async () => {
 });
 
 async function renderApp() {
+  window.location.hash = "#acceso";
   render(<App />);
   await screen.findByRole("button", { name: "Ingresar" });
 }
 
 afterEach(() => {
   cleanup();
+  window.location.hash = "";
   vi.unstubAllGlobals();
 });
 
@@ -99,7 +101,7 @@ describe("access forms", () => {
     await user.type(screen.getByLabelText("Email"), "user@example.com");
     await user.type(screen.getByLabelText("Contraseña"), "password123");
     await user.click(screen.getByRole("button", { name: "Ingresar" }));
-    expect((await screen.findByText("Email: user@example.com")).textContent).toBe("Email: user@example.com");
+    expect((await screen.findByText("user@example.com")).textContent).toBe("user@example.com");
     expect(JSON.stringify(localStorage)).not.toContain("access-secret");
     expect(JSON.stringify(sessionStorage)).not.toContain("access-secret");
   });

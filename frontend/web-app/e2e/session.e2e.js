@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 
 test("register, restore concurrently and propagate logout across tabs", async ({ context, page, request }) => {
   const email = `${randomUUID()}@example.com`;
-  await page.goto("/");
+  await page.goto("/#acceso");
   await page.getByRole("button", { name: "Crear cuenta" }).click();
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Contraseña").fill("password123");
@@ -35,7 +35,7 @@ test("register, restore concurrently and propagate logout across tabs", async ({
   const storage = await page.evaluate(() => JSON.stringify({ local: { ...localStorage }, session: { ...sessionStorage } }));
   expect(storage).not.toContain(cookie.value);
   const second = await context.newPage();
-  await second.goto("/");
+  await second.goto("/#cuenta");
   await expect(second.getByText(`Email: ${email}`)).toBeVisible();
   await expect(second.getByText("organizador: deshabilitado")).toBeVisible();
   await Promise.all([page.reload(), second.reload()]);
@@ -65,7 +65,7 @@ test("fails closed if browser session locking is unavailable", async ({ page }) 
   page.on("request", (request) => {
     if (["/auth/web/login", "/auth/web/refresh", "/auth/web/logout"].some((path) => request.url().endsWith(path))) mutations += 1;
   });
-  await page.goto("/");
+  await page.goto("/#acceso");
   await expect(page.getByText("No se pudo restaurar la sesión. Inicie sesión nuevamente.")).toBeVisible();
   await page.getByLabel("Email").fill("user@example.com");
   await page.getByLabel("Contraseña").fill("password123");
@@ -76,7 +76,7 @@ test("fails closed if browser session locking is unavailable", async ({ page }) 
 
 test("a lost refresh response prevents blind retries in another tab", async ({ context, page }) => {
   const email = `${randomUUID()}@example.com`;
-  await page.goto("/");
+  await page.goto("/#acceso");
   await page.getByRole("button", { name: "Crear cuenta" }).click();
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Contraseña").fill("password123");
@@ -86,7 +86,7 @@ test("a lost refresh response prevents blind retries in another tab", async ({ c
   await page.getByRole("button", { name: "Ingresar" }).click();
   await expect(page.getByText(`Email: ${email}`)).toBeVisible();
   const second = await context.newPage();
-  await second.goto("/");
+  await second.goto("/#cuenta");
   await expect(second.getByText(`Email: ${email}`)).toBeVisible();
   let refreshes = 0;
   await context.route("**/auth/web/refresh", async (route) => {
@@ -104,7 +104,7 @@ test("a lost refresh response prevents blind retries in another tab", async ({ c
 
 test("logout propagates while a different tab has a refresh in flight", async ({ context, page }) => {
   const email = `${randomUUID()}@example.com`;
-  await page.goto("/");
+  await page.goto("/#acceso");
   await page.getByRole("button", { name: "Crear cuenta" }).click();
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Contraseña").fill("password123");
@@ -115,9 +115,9 @@ test("logout propagates while a different tab has a refresh in flight", async ({
   await expect(page.getByText(`Email: ${email}`)).toBeVisible();
   const second = await context.newPage();
   const third = await context.newPage();
-  await second.goto("/");
+  await second.goto("/#cuenta");
   await expect(second.getByText(`Email: ${email}`)).toBeVisible();
-  await third.goto("/");
+  await third.goto("/#cuenta");
   await expect(third.getByText(`Email: ${email}`)).toBeVisible();
   let release;
   let markStarted;

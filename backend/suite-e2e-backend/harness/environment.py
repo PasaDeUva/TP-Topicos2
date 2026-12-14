@@ -24,6 +24,7 @@ def setup_environment(
     env = os.environ.copy()
     events_secret = secrets.token_hex(32)
     purchases_secret = secrets.token_hex(32)
+    reservations_secret = secrets.token_hex(32)
     password = secrets.token_urlsafe(24)
     csrf_secret = secrets.token_hex(32)
 
@@ -40,6 +41,15 @@ def setup_environment(
             "IDENTITY_ADMIN_PASSWORD": password,
             "IDENTITY_EVENTS_SERVICE_TOKEN": events_secret,
             "IDENTITY_PURCHASES_SERVICE_TOKEN": purchases_secret,
+            "EVENTS_RESERVATIONS_SERVICE_TOKEN": reservations_secret,
+            "RESERVATIONS_SERVICE_CREDENTIALS_JSON": json.dumps(
+                {
+                    "purchases": {
+                        "token": reservations_secret,
+                        "reservations_write": True,
+                    }
+                }
+            ),
             "IDENTITY_SERVICE_CREDENTIALS_JSON": json.dumps(
                 {
                     "events": {
@@ -121,6 +131,7 @@ def setup_environment(
                 admin_token=admin_token,
                 events_secret=events_secret,
                 purchases_secret=purchases_secret,
+                reservations_secret=reservations_secret,
                 csrf_secret=csrf_secret,
                 rollback_ref=rollback_ref,
             )
@@ -146,6 +157,7 @@ def setup_environment(
                 password,
                 events_secret,
                 purchases_secret,
+                reservations_secret,
                 csrf_secret,
             ]
             if ctx:

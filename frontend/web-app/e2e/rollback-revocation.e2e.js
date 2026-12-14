@@ -7,7 +7,7 @@ test("previous Identity accepts its access token after browser logout", async ({
   const base = process.env.E2E_BASE_URL ?? "http://localhost:15174";
   const email = `${randomUUID()}@example.com`;
   expect((await request.post(`${base}/auth/register`, { data: { email, password: "password123", role: "cliente" } })).status()).toBe(201);
-  await page.goto(base);
+  await page.goto(`${base}/#acceso`);
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Contraseña").fill("password123");
   const login = page.waitForResponse((response) => response.url().endsWith("/auth/web/login") && response.request().method() === "POST");

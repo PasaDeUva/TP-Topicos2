@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import OrganizerAdmin from "../src/OrganizerAdmin";
+import OrganizerAdmin from "../src/features/account/OrganizerAdmin";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 

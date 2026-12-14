@@ -1,0 +1,16 @@
+{
+  "estado": "aclaracion",
+  "mensaje": "¿Te referís a este fin de semana o al siguiente?",
+  "opciones": [
+    {
+      "id": "actual",
+      "texto": "Este fin de semana (11/12–13/12)"
+    },
+    {
+      "id": "siguiente",
+      "texto": "El siguiente (18/12–20/12)"
+    }
+  ],
+  "eventos": [],
+  "conversacion_id": "c7519994-5591-4a55-b83d-2a76bb7e95cf"
+}

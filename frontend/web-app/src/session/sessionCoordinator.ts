@@ -1,4 +1,4 @@
-import { IdentityError, login, logoutSession, readCsrf, refreshSession, type WebSession } from "./identity";
+import { IdentityError, login, logoutSession, readCsrf, refreshSession, type WebSession } from "../api/identity";
 import { SessionCoordinationUnavailable, withSessionLock } from "./sessionLock";
 
 const STATE_KEY = "tp-topicos2-session-state";

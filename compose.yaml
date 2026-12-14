@@ -1,12 +1,14 @@
 services:
   backend-tests:
+    profiles: ["test"]
     build:
-      context: ./backend
-      dockerfile: Dockerfile.tests
+      context: .
+      dockerfile: backend/Dockerfile.tests
     environment:
       IDENTITY_TEST_DATABASE_URL: postgresql+psycopg://identity:identity@identity-dev-db:5432/identity_test
       TEST_DATABASE_URL: postgresql+psycopg://events:events@events-db:5432/events_test
       COMPRAS_TEST_DATABASE_URL: postgresql+psycopg://compras:compras@compras-db:5432/compras_test
+      ASSISTANT_REDIS_TEST_URL: redis://redis:6379/15
     depends_on:
       identity-test-db-init:
         condition: service_completed_successfully
@@ -14,14 +16,21 @@ services:
         condition: service_healthy
       compras-db:
         condition: service_healthy
+      redis:
+        condition: service_healthy
 
   web-app:
     build:
-      context: ./frontend/web-app
+      context: .
+      dockerfile: frontend/web-app/Dockerfile
     environment:
       VITE_IDENTITY_ORIGIN: ${VITE_IDENTITY_ORIGIN:-}
+      IDENTITY_PROXY_TARGET: ${IDENTITY_PROXY_TARGET:-}
+      EVENTS_PROXY_TARGET: ${EVENTS_PROXY_TARGET:-}
+      COMPRAS_PROXY_TARGET: ${COMPRAS_PROXY_TARGET:-}
+      ASSISTANT_PROXY_TARGET: ${ASSISTANT_PROXY_TARGET:-}
     ports:
-      - "${WEB_APP_HOST_PORT:-5174}:5174"
+      - "127.0.0.1:${WEB_APP_HOST_PORT:-5174}:5174"
     depends_on:
       identity-service:
         condition: service_healthy
@@ -33,12 +42,23 @@ services:
       POSTGRES_USER: events
       POSTGRES_PASSWORD: events
     ports:
-      - "${EVENTS_DB_HOST_PORT:-5433}:5432"
+      - "127.0.0.1:${EVENTS_DB_HOST_PORT:-5433}:5432"
     volumes:
       - events-db-data:/var/lib/postgresql/data
       - ./backend/events-service/scripts/init-test-db.sql:/docker-entrypoint-initdb.d/init-test-db.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U events -d events_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -50,7 +70,7 @@ services:
       POSTGRES_USER: identity
       POSTGRES_PASSWORD: identity
     ports:
-      - "${IDENTITY_DB_HOST_PORT:-5435}:5432"
+      - "127.0.0.1:${IDENTITY_DB_HOST_PORT:-5435}:5432"
     volumes:
       - identity-dev-db-data:/var/lib/postgresql/data
     healthcheck:
@@ -60,6 +80,7 @@ services:
       retries: 10
 
   identity-test-db-init:
+    profiles: ["test"]
     image: postgres:16-alpine
     environment:
       PGPASSWORD: identity
@@ -83,6 +104,9 @@ services:
       IDENTITY_WEB_ALLOW_LOCAL_HTTP: ${IDENTITY_WEB_ALLOW_LOCAL_HTTP:-true}
       IDENTITY_WEB_ORIGINS: ${IDENTITY_WEB_ORIGINS:-http://localhost:5174}
       IDENTITY_WEB_CSRF_SECRET: ${IDENTITY_WEB_CSRF_SECRET:-}
+      AUTH_RATE_LIMIT_ENABLED: ${AUTH_RATE_LIMIT_ENABLED:-true}
+      AUTH_RATE_LIMIT_MAX_ATTEMPTS: ${AUTH_RATE_LIMIT_MAX_ATTEMPTS:-10}
+      AUTH_RATE_LIMIT_WINDOW_SECONDS: ${AUTH_RATE_LIMIT_WINDOW_SECONDS:-60}
       UVICORN_RELOAD: "true"
       PYTHONDONTWRITEBYTECODE: "1"
       WATCHFILES_FORCE_POLLING: ${IDENTITY_WATCHFILES_FORCE_POLLING:-true}
@@ -97,7 +121,7 @@ services:
       EVENTS_SERVICE_TOKEN: ${IDENTITY_EVENTS_SERVICE_TOKEN:-local-events-token}
       PURCHASES_SERVICE_TOKEN: ${IDENTITY_PURCHASES_SERVICE_TOKEN:-local-purchases-token}
     ports:
-      - "${IDENTITY_HOST_PORT:-8002}:8000"
+      - "127.0.0.1:${IDENTITY_HOST_PORT:-8002}:8000"
     volumes:
       - ./backend/identity-service:/app
       - identity-private-keys:/keys/private
@@ -124,8 +148,11 @@ services:
       IDENTITY_AUDIENCE: ${IDENTITY_JWT_AUDIENCE:-platform-local}
       IDENTITY_SERVICE_TOKEN: ${IDENTITY_EVENTS_SERVICE_TOKEN:-}
       IDENTITY_TIMEOUT_SECONDS: ${IDENTITY_TIMEOUT_SECONDS:-0.8}
+      RESERVATIONS_SERVICE_CREDENTIALS_JSON: ${RESERVATIONS_SERVICE_CREDENTIALS_JSON:-{"purchases":{"token":"local-reservations-token","reservations_write":true}}}
+      REDIS_URL: ${EVENTS_REDIS_URL:-redis://redis:6379/0}
+      CATALOGO_CACHE_TTL_SECONDS: ${CATALOGO_CACHE_TTL_SECONDS:-60}
     ports:
-      - "${EVENTS_SERVICE_HOST_PORT:-8001}:8000"
+      - "127.0.0.1:${EVENTS_SERVICE_HOST_PORT:-8001}:8000"
     volumes:
       - ./backend/events-service:/app
       - identity-public-keys:/keys/public:ro
@@ -133,6 +160,11 @@ services:
     depends_on:
       events-db:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/metrics', timeout=2)"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
   compras-db:
     image: postgres:16-alpine
@@ -141,7 +173,7 @@ services:
       POSTGRES_USER: compras
       POSTGRES_PASSWORD: compras
     ports:
-      - "${COMPRAS_DB_HOST_PORT:-5436}:5432"
+      - "127.0.0.1:${COMPRAS_DB_HOST_PORT:-5436}:5432"
     volumes:
       - compras-db-data:/var/lib/postgresql/data
       - ./backend/compras-service/scripts/init-test-db.sql:/docker-entrypoint-initdb.d/init-test-db.sql:ro
@@ -157,6 +189,17 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://compras:compras@compras-db:5432/compras_db
       EVENTS_SERVICE_URL: http://events-service:8000
+      EVENTS_SERVICE_ID: purchases
+      EVENTS_RESERVATIONS_SERVICE_TOKEN: ${EVENTS_RESERVATIONS_SERVICE_TOKEN:-local-reservations-token}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:3b}
+      OLLAMA_TIMEOUT_SECONDS: ${OLLAMA_TIMEOUT_SECONDS:-60}
+      ASSISTANT_REDIS_URL: ${ASSISTANT_REDIS_URL:-redis://redis:6379/0}
+      ASSISTANT_CONVERSATION_TTL_SECONDS: ${ASSISTANT_CONVERSATION_TTL_SECONDS:-21600}
+      ASSISTANT_GUEST_DAILY_LIMIT: ${ASSISTANT_GUEST_DAILY_LIMIT:-3}
+      ASSISTANT_ACCOUNT_DAILY_LIMIT: ${ASSISTANT_ACCOUNT_DAILY_LIMIT:-30}
+      ASSISTANT_BURST_LIMIT: ${ASSISTANT_BURST_LIMIT:-10}
+      ASSISTANT_BURST_WINDOW_SECONDS: ${ASSISTANT_BURST_WINDOW_SECONDS:-60}
       APP_ENV: ${CONSUMER_ENV:-production}
       IDENTITY_ALLOW_LOCAL_HTTP: ${IDENTITY_ALLOW_LOCAL_HTTP:-false}
       IDENTITY_URL: ${IDENTITY_SERVICE_URL:-}
@@ -166,7 +209,7 @@ services:
       IDENTITY_SERVICE_TOKEN: ${IDENTITY_PURCHASES_SERVICE_TOKEN:-}
       IDENTITY_TIMEOUT_SECONDS: ${IDENTITY_TIMEOUT_SECONDS:-0.8}
     ports:
-      - "${COMPRAS_SERVICE_HOST_PORT:-8003}:8000"
+      - "127.0.0.1:${COMPRAS_SERVICE_HOST_PORT:-8003}:8000"
     volumes:
       - ./backend/compras-service:/app
       - identity-public-keys:/keys/public:ro
@@ -174,13 +217,70 @@ services:
     depends_on:
       compras-db:
         condition: service_healthy
+      redis:
+        condition: service_healthy
       events-service:
-        condition: service_started
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/metrics', timeout=2)"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  seed:
+    profiles: ["seed"]
+    build:
+      context: .
+      dockerfile: backend/Dockerfile.tests
+    command: ["python", "scripts/seed_demo.py"]
+    environment:
+      IDENTITY_URL: http://identity-service:8000
+      EVENTS_URL: http://events-service:8000
+      PURCHASES_URL: http://compras-service:8000
+      IDENTITY_ADMIN_EMAIL: ${IDENTITY_ADMIN_EMAIL:-admin@example.com}
+      IDENTITY_ADMIN_PASSWORD: ${IDENTITY_ADMIN_PASSWORD:-local-admin-password}
+    depends_on:
+      identity-service:
+        condition: service_healthy
+      events-service:
+        condition: service_healthy
+      compras-service:
+        condition: service_healthy
+    restart: "no"
+
+  ollama:
+    image: ollama/ollama:0.40.22
+    profiles: ["ollama"]
+    volumes:
+      - ollama-data:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  ollama-init:
+    image: ollama/ollama:0.40.22
+    profiles: ["ollama"]
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:3b}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        set -eu;
+        if ! ollama show "$$OLLAMA_MODEL" >/dev/null 2>&1; then
+        ollama pull "$$OLLAMA_MODEL";
+        fi
+    depends_on:
+      ollama:
+        condition: service_healthy
+    restart: "no"
 
   prometheus:
     image: prom/prometheus:v2.55.1
     ports:
-      - "${PROMETHEUS_HOST_PORT:-9090}:9090"
+      - "127.0.0.1:${PROMETHEUS_HOST_PORT:-9090}:9090"
     volumes:
       - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus-data:/prometheus
@@ -212,5 +312,7 @@ volumes:
   identity-dev-db-data:
   identity-private-keys:
   identity-public-keys:
+  redis-data:
   prometheus-data:
   grafana-data:
+  ollama-data:

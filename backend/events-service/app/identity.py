@@ -1,11 +1,16 @@
+import secrets
 from uuid import UUID
 
 import httpx
 import jwt
-from fastapi import Depends, HTTPException
+from fastapi import Depends, Header, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from app.identity_config import IdentityConfig, load_identity_config
+from app.identity_config import (
+    IdentityConfig,
+    load_identity_config,
+    load_reservations_service_credentials,
+)
 
 bearer = HTTPBearer(auto_error=False)
 
@@ -102,3 +107,26 @@ async def authorized_organizer(token: str) -> UUID:
     ):
         raise HTTPException(status_code=403, detail="forbidden")
     return account_id
+
+
+def authorize_reservations_service(
+    x_service_id: str | None = Header(default=None),
+    x_service_token: str | None = Header(default=None),
+) -> str:
+    """Validate service-to-service credentials for reservation mutations."""
+    if not x_service_id or not x_service_token:
+        raise HTTPException(status_code=401, detail="invalid_service_credentials")
+    try:
+        services = load_reservations_service_credentials()
+    except ValueError:
+        raise HTTPException(
+            status_code=503, detail="service_auth_unavailable"
+        ) from None
+    entry = services.get(x_service_id)
+    if entry is None or not secrets.compare_digest(
+        entry["token"].encode(), x_service_token.encode()
+    ):
+        raise HTTPException(status_code=401, detail="invalid_service_credentials")
+    if not entry.get("reservations_write", False):
+        raise HTTPException(status_code=403, detail="forbidden")
+    return x_service_id

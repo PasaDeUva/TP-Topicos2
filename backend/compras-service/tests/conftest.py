@@ -67,7 +67,7 @@ async def session_factory(engine) -> Callable[[], AsyncSession]:
     """Cada solicitud HTTP usa su propia sesión, como en producción."""
     factory = async_sessionmaker(engine, expire_on_commit=False)
     async with engine.begin() as conn:
-        await conn.execute(text("TRUNCATE compras"))
+        await conn.execute(text("TRUNCATE compras, preferencias_cliente"))
     return factory
 
 

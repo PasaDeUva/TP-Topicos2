@@ -13,6 +13,27 @@ from app import identity
 from app.identity_config import IdentityConfig
 
 
+@pytest.mark.parametrize("role,status,allowed", [
+    ("administrador", "activo", True),
+    ("administrador", "deshabilitado", False),
+    ("cliente", "activo", False),
+])
+@pytest.mark.asyncio
+async def test_authorized_admin_checks_current_role(monkeypatch, role, status, allowed):
+    account = uuid4()
+
+    async def roles(_token):
+        return account, [{"role": role, "status": status}]
+
+    monkeypatch.setattr(identity, "_authorized_account_roles", roles)
+    if allowed:
+        assert await identity.authorized_admin("token") == account
+    else:
+        with pytest.raises(HTTPException) as error:
+            await identity.authorized_admin("token")
+        assert error.value.status_code == 403
+
+
 @pytest.fixture
 def identity_case(monkeypatch):
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
@@ -80,6 +101,37 @@ def test_customer_session_and_role(
         with pytest.raises(HTTPException) as error:
             asyncio.run(identity.authorized_customer(token))
         assert error.value.status_code == expected
+
+
+@pytest.mark.parametrize(
+    "roles",
+    [
+        [{"role": "organizador", "status": "activo"}],
+        [{"role": "administrador", "status": "activo"}],
+        [],
+    ],
+)
+def test_authorized_account_accepts_valid_accounts_without_customer_role(
+    identity_case, monkeypatch, roles
+):
+    key, account, claims = identity_case
+
+    def handle(request):
+        if request.url.path.endswith("/verify"):
+            return httpx.Response(200, json={"account_id": str(account)})
+        return httpx.Response(
+            200, json={"account_id": str(account), "roles": roles}
+        )
+
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(
+        identity.httpx,
+        "AsyncClient",
+        lambda **kwargs: real_client(transport=httpx.MockTransport(handle), **kwargs),
+    )
+    token = jwt.encode(claims, key, algorithm="RS256")
+
+    assert asyncio.run(identity.authorized_account(token)) == account
 
 
 @pytest.mark.parametrize("change", ["expired", "issuer", "missing_sid", "signature"])

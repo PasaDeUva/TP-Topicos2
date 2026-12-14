@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { getAccount, getOrganizers, setOrganizerStatus, login, logoutSession, readCsrf, refreshSession, register, requestRole } from "../src/identity";
+import { getAccount, getOrganizers, setOrganizerStatus, login, logoutSession, readCsrf, refreshSession, register, requestRole } from "../src/api/identity";
 
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
