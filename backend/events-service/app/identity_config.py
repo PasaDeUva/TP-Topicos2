@@ -30,6 +30,19 @@ def _allowed_local_host(host: str) -> bool:
         return False
 
 
+def _validate_service_token(token: object) -> str:
+    """Validate that a service token is a non-empty ASCII string without whitespace."""
+    if (
+        not isinstance(token, str)
+        or not token
+        or not token.isascii()
+        or not token.isprintable()
+        or any(char.isspace() for char in token)
+    ):
+        raise ValueError("Invalid service token")
+    return token
+
+
 def load_identity_config() -> IdentityConfig:
     try:
         url = os.environ["IDENTITY_URL"]
@@ -68,13 +81,13 @@ def load_identity_config() -> IdentityConfig:
             raise ValueError("Identity key must be RSA")
         issuer = os.environ["IDENTITY_ISSUER"]
         audience = os.environ["IDENTITY_AUDIENCE"]
-        token = os.environ["IDENTITY_SERVICE_TOKEN"]
+        token = _validate_service_token(os.environ["IDENTITY_SERVICE_TOKEN"])
         timeout = float(os.environ.get("IDENTITY_TIMEOUT_SECONDS", "0.8"))
         if (
-            not issuer.strip() or not audience.strip() or not token
-            or not token.isascii() or not token.isprintable()
-            or any(char.isspace() for char in token)
-            or not math.isfinite(timeout) or timeout <= 0
+            not issuer.strip()
+            or not audience.strip()
+            or not math.isfinite(timeout)
+            or timeout <= 0
         ):
             raise ValueError("Invalid Identity settings")
         return IdentityConfig(
@@ -87,20 +100,30 @@ def load_identity_config() -> IdentityConfig:
 def load_reservations_service_credentials() -> dict[str, dict]:
     """Load and validate service credentials authorized to manage reservations."""
     try:
-        raw = os.environ["RESERVATIONS_SERVICE_CREDENTIALS_JSON"]
-        services = json.loads(raw)
-        if not isinstance(services, dict):
-            raise ValueError("Invalid service configuration")
-        for service_id, entry in services.items():
-            if (
-                not isinstance(service_id, str)
-                or not service_id
-                or not isinstance(entry, dict)
-                or not isinstance(entry.get("token"), str)
-                or not entry["token"]
-                or not isinstance(entry.get("reservations_write"), bool)
-            ):
+        raw = os.environ.get("RESERVATIONS_SERVICE_CREDENTIALS_JSON")
+        if raw:
+            services = json.loads(raw)
+            if not isinstance(services, dict):
                 raise ValueError("Invalid service configuration")
-        return services
+            for service_id, entry in services.items():
+                if (
+                    not isinstance(service_id, str)
+                    or not service_id
+                    or not isinstance(entry, dict)
+                    or not isinstance(entry.get("token"), str)
+                    or not entry["token"]
+                    or not isinstance(entry.get("reservations_write"), bool)
+                ):
+                    raise ValueError("Invalid service configuration")
+            return services
+        fallback_token = _validate_service_token(
+            os.environ["EVENTS_RESERVATIONS_SERVICE_TOKEN"]
+        )
+        return {
+            "purchases": {
+                "token": fallback_token,
+                "reservations_write": True,
+            }
+        }
     except (KeyError, TypeError, ValueError):
         raise ValueError("Reservations service configuration unavailable") from None
