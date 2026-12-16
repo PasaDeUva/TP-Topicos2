@@ -63,8 +63,10 @@ El entorno local se ejecuta con Docker Compose y no requiere instalar dependenci
 
 ### Requisitos Previos
 
-- **Windows y macOS:** [Docker Desktop](https://www.docker.com/products/docker-desktop/).
-- **Linux:** [Docker Engine](https://docs.docker.com/engine/install/) con el plugin Docker Compose.
+El entorno requiere **Docker Compose v2** (subcomando `docker compose`, no `docker-compose` v1; probado desde `v2.18.1+`), ya que utiliza `profiles`, condiciones de salud en `depends_on` y `--wait`:
+
+- **Windows y macOS:** [Docker Desktop](https://www.docker.com/products/docker-desktop/) con Docker Compose v2 (`v2.18.1+`).
+- **Linux:** [Docker Engine](https://docs.docker.com/engine/install/) con el plugin Docker Compose v2 (`docker-compose-plugin`, `v2.18.1+`).
 
 ### Configuración de Variables de Entorno
 
