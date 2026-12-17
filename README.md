@@ -6,15 +6,15 @@
 
 ## Tecnologías
 
-- **Backend:** Python 3.12, FastAPI 0.115, SQLAlchemy 2.0 (asyncio / psycopg v3), Alembic 1.14, Pydantic v2.
-- **Bases de datos & Caché:** PostgreSQL 16 (instancias y bases de datos aisladas por servicio) y Redis 7 (caché de catálogo, estado conversacional, cuotas y preferencias del asistente).
-- **Frontend:** React 19, TypeScript, Vite, Tailwind CSS.
-- **Asistente Conversacional (IA):** Ollama (instancia local en el host o contenedorizada con perfil opcional, modelo predeterminado `qwen2.5:3b`).
+- **Backend:** Python 3.12, FastAPI 0.115, SQLAlchemy 2.0 (`asyncio` en Events y Compras, síncrono en Identity; `psycopg` v3), Alembic 1.14, Pydantic v2.
+- **Bases de datos & Caché:** PostgreSQL 16 (instancias y bases de datos aisladas por servicio: cuentas/sesiones, eventos/inventario y compras/preferencias) y Redis 7 (caché de catálogo, estado conversacional, cuotas y modelo activo del asistente).
+- **Frontend:** React 19, TypeScript, Vite, CSS personalizado (`styles.css`).
+- **Asistente Conversacional (IA):** Ollama (instancia local en el host o contenedorizada con perfil `ollama`, modelo predeterminado `qwen2.5:3b`).
 - **Observabilidad:** Prometheus y Grafana (métricas HTTP por microservicio).
-- **Seguridad & Autenticación:** Claves asimétricas RSA (JWT RS256), cookies de sesión HttpOnly con protección CSRF (SameSite Strict), rotación de tokens y lista de revocación centralizada en Identity.
-- **Infraestructura:** Docker & Docker Compose.
-- **Especificaciones:** OpenSpec en Markdown.
-- **Testing & Calidad:** Pytest, Playwright, Vitest, Ruff, ESLint, TypeScript Typecheck.
+- **Seguridad & Autenticación:** Claves asimétricas RSA (JWT RS256), cookies de sesión `HttpOnly` con protección CSRF (`SameSite=Strict`), rotación de tokens, revocación centralizada en Identity, *rate limiting* en autenticación y credenciales servicio-a-servicio (`X-Service-Id` / `X-Service-Token`) para verificación de sesiones y reservas.
+- **Infraestructura:** Docker & Docker Compose (puertos en host restringidos a `127.0.0.1`).
+- **Especificaciones:** OpenSpec en Markdown y ADRs.
+- **Testing & Calidad:** Pytest, Vitest, Playwright, Ruff, ESLint, TypeScript (`tsc --noEmit`).
 
 ---
 
@@ -25,30 +25,33 @@ El repositorio está estructurado como un monorepo que contiene tanto las aplica
 ```text
 TP-Topicos2/
 ├── backend/
-│   ├── identity-service/   # Cuentas, roles, autenticación JWT/cookies y revocación de sesiones
-│   ├── events-service/     # Catálogo de eventos, modalidades (general y numerada), inventario y reservas
-│   └── compras-service/    # Registro/consulta de compras, recomendaciones personalizadas y asistente conversacional
+│   ├── identity-service/   # Cuentas, roles, autenticación JWT/cookies, rate limiting y revocación
+│   ├── events-service/     # Catálogo con caché Redis, modalidades, inventario y reservas autenticadas
+│   ├── compras-service/    # Compras idempotentes, preferencias/recomendaciones y asistente (/asistente)
+│   ├── scripts/            # Script idempotente de carga de datos demo (seed_demo.py)
+│   └── suite-e2e-backend/  # Pruebas E2E multiservicio (Identity + Events + Compras)
 ├── frontend/
-│   └── web-app/            # Aplicación web principal (catálogo, compras, recomendaciones, asistente y panel admin)
-├── observability/          # Configuración de Prometheus y tableros aprovisionados de Grafana
-├── docs/                   # Documentación técnica, consigna, glosario y ADRs (Architecture Decision Records)
+│   └── web-app/            # Aplicación web principal (catálogo, compras, recomendaciones, asistente y admin)
+├── contracts/              # Contratos HTTP JSON compartidos (asistente y recomendaciones)
+├── observability/          # Configuración de Prometheus, tableros Grafana y verify_compose.py
+├── docs/                   # Documentación técnica, consigna, glosario y ADRs
 └── openspec/               # Especificaciones OpenSpec (specs vigentes, cambios y archivo)
 ```
 
 ### Mapa de Microservicios y Puertos en Desarrollo
 
-| Servicio / Contenedor | Puerto Host | Descripción | Base de datos / Persistencia |
+| Servicio / Contenedor | Puerto Host (`127.0.0.1`) | Descripción | Base de datos / Persistencia |
 |---|---|---|---|
-| `identity-service` | `8002` | Autenticación, registro, gestión de roles y sesiones web | `identity_db` (puerto `5435`) |
-| `events-service` | `8001` | Gestión de catálogo de eventos, modalidades, sectores, asientos y reservas | `events_db` (puerto `5433`) |
-| `compras-service` | `8003` | Compras con idempotencia, recomendaciones y asistente conversacional (`/asistente`) | `compras_db` (puerto `5436`) |
-| `web-app` | `5174` | Aplicación web (React + Vite) con proxy integrado para APIs | N/A |
-| `redis` | Interno (`6379`) | Caché de catálogo, estado de conversaciones, cuotas y modelo activo del asistente | Volumen `redis-data` |
-| `ollama` *(perfil `ollama`)* | `Interno (11434)` | Motor LLM local en contenedor para el asistente (junto con `ollama-init`) | Volumen `ollama-data` |
+| `identity-service` | `8002` | Autenticación, registro, *rate limiting*, roles y sesiones web | `identity_db` (puerto `5435`) |
+| `events-service` | `8001` | Catálogo de eventos, modalidades, sectores, asientos y reservas | `events_db` (puerto `5433`) y `redis` |
+| `compras-service` | `8003` | Compras con idempotencia, preferencias/recomendaciones y asistente (`/asistente`) | `compras_db` (puerto `5436`) y `redis` |
+| `web-app` | `5174` | Aplicación web (React + Vite) con proxy mismo origen para APIs | N/A |
+| `redis` | Interno (`6379`) | Caché de catálogo, conversaciones, cuotas y modelo activo del asistente | Volumen `redis-data` |
+| `ollama` *(perfil `ollama`)* | Interno (`11434`) | Motor LLM local en contenedor para el asistente (junto con `ollama-init`) | Volumen `ollama-data` |
 | `prometheus` | `9090` | Recolección de métricas HTTP de los microservicios | Volumen `prometheus-data` |
-| `grafana` | `3000` *(solo local)* | Visualización de tableros de métricas HTTP | Volumen `grafana-data` |
+| `grafana` | `3000` | Visualización de tableros de métricas HTTP | Volumen `grafana-data` |
 
-> **Nota:** Todos los puertos del host son parametrizables a través de variables de entorno (ver `.env.example`).
+> **Nota:** Todos los puertos publicados en el host están restringidos a `127.0.0.1` (solo acceso local) y son parametrizables mediante variables de entorno (ver `.env.example`).
 
 Ver también los diagramas de arquitectura: [Etapa I](docs/arquitectura-etapa-1.md) y [Etapa II](docs/arquitectura-etapa-2.md).
 
@@ -60,8 +63,10 @@ El entorno local se ejecuta con Docker Compose y no requiere instalar dependenci
 
 ### Requisitos Previos
 
-- **Windows y macOS:** [Docker Desktop](https://www.docker.com/products/docker-desktop/).
-- **Linux:** [Docker Engine](https://docs.docker.com/engine/install/) con el plugin Docker Compose.
+El entorno requiere **Docker Compose v2** (subcomando `docker compose`, no `docker-compose` v1; probado desde `v2.18.1+`), ya que utiliza `profiles`, condiciones de salud en `depends_on` y `--wait`:
+
+- **Windows y macOS:** [Docker Desktop](https://www.docker.com/products/docker-desktop/) con Docker Compose v2 (`v2.18.1+`).
+- **Linux:** [Docker Engine](https://docs.docker.com/engine/install/) con el plugin Docker Compose v2 (`docker-compose-plugin`, `v2.18.1+`).
 
 ### Configuración de Variables de Entorno
 
@@ -73,7 +78,7 @@ cp .env.example .env
 
 *(En Windows PowerShell: `Copy-Item .env.example .env`)*
 
-El archivo `.env` ya contiene valores por defecto listos para desarrollo local, incluyendo las credenciales iniciales de administrador (`admin@example.com` / `local-admin-password`), secretos CSRF y tokens de comunicación entre microservicios.
+El archivo `.env.example` incluye valores por defecto listos para desarrollo local: credenciales iniciales de administrador (`admin@example.com` / `local-admin-password`) y Grafana (`admin` / `local-grafana-password`), secreto CSRF, parámetros de *rate limiting* (`AUTH_RATE_LIMIT_*`), tokens servicio-a-servicio (Identity y reservas en Events) y configuración de Ollama.
 
 ### Iniciar todos los servicios
 
@@ -98,7 +103,7 @@ docker compose up -d --build
   - **3 organizadores habilitados:** `organizador1@example.com`, `organizador2@example.com`, `organizador3@example.com` (contraseña `seed-password-123`)
   - **6 eventos variados:** 2 agotados, 2 vendidos aproximadamente a la mitad y 2 disponibles completos (en modalidades `general` y `numerado`).
   - **Cargar el seed con el entorno ya levantado:** si ya iniciaste con `docker compose up -d --build`, no hace falta apagar nada; ejecutá `docker compose --profile seed run --rm seed` para cargar los datos contra los servicios activos y eliminar ese contenedor temporal al terminar. (Si arrancás desde cero junto con Ollama en contenedor, usá `docker compose --profile ollama --profile seed up -d --build`).
-- **Modo de pruebas (perfil `test`):** `docker compose run --build --rm backend-tests` (o `docker compose --profile test up --build`) inicializa y usa las bases aisladas `*_test` sin afectar las bases de desarrollo `*_db`.
+- **Modo de pruebas (perfil `test`):** `docker compose run --build --rm backend-tests` inicializa y usa las bases aisladas `*_test` (y Redis DB `15`) sin afectar las bases de desarrollo `*_db`.
 
 ### URLs y Documentación Interactiva
 
@@ -111,7 +116,7 @@ docker compose up -d --build
 
 Al levantar el entorno con Docker Compose se habilitan automáticamente la recolección y visualización de métricas HTTP:
 
-- **Grafana (tableros):** <http://localhost:3000>, disponible solo desde la máquina local. Antes de iniciar el entorno, configurá `GRAFANA_ADMIN_PASSWORD` en tu entorno o en `.env` con una contraseña distinta de `admin`; el usuario predeterminado es `admin`. Incluye el datasource de Prometheus y el tablero preconfigurado **Ticket+ - Métricas HTTP Microservicios** (RPS, errores `4xx`/`5xx` y latencias `p50`/`p95`/`p99`).
+- **Grafana (tableros):** <http://localhost:3000> (solo local). Usa `GRAFANA_ADMIN_USER` y `GRAFANA_ADMIN_PASSWORD` configurados en `.env` (`admin` / `local-grafana-password` en `.env.example`); el contenedor falla al iniciar si la contraseña queda vacía o igual a `admin`. Incluye el datasource de Prometheus y el tablero preconfigurado **Ticket+ - Métricas HTTP Microservicios** (RPS, errores `4xx`/`5xx` y latencias `p50`/`p95`/`p99`).
 - **Prometheus (targets y consultas):** <http://localhost:9090/targets> para verificar que `identity-service`, `events-service` y `compras-service` figuren en estado `UP`.
 - **Endpoints `/metrics` crudos:**
   - Identity Service: <http://localhost:8002/metrics>
@@ -213,7 +218,8 @@ El repositorio cuenta con configuraciones y sincronización automática de skill
 - [Cómo trabajar con OpenSpec](docs/openspec.md)
 - [Desarrollo local y configuración del IDE](docs/local-development.md)
 - [Glosario de términos de la plataforma](docs/glosario.md)
-- [Opciones de modelos para el asistente (planificación)](docs/modelos-asistente.md)
+- [Contrato HTTP del asistente](docs/contrato-asistente.md)
+- [Opciones de modelos para el asistente](docs/modelos-asistente.md)
 - [Decisiones arquitectónicas (ADRs)](docs/adr/README.md)
 - [Estrategia de CI/CD y Hooks](docs/ci-cd.md)
 - [Documentación de Backend](backend/README.md)

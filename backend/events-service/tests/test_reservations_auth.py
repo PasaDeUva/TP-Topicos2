@@ -103,6 +103,7 @@ async def test_reservas_servicio_sin_permiso_retorna_403(
 @pytest.mark.asyncio
 async def test_reservas_sin_configuracion_retorna_503(session, monkeypatch):
     monkeypatch.delenv("RESERVATIONS_SERVICE_CREDENTIALS_JSON", raising=False)
+    monkeypatch.delenv("EVENTS_RESERVATIONS_SERVICE_TOKEN", raising=False)
     evento_id, mod_id = await _create_evento(session)
     app.dependency_overrides[get_session] = lambda: session
     try:
@@ -114,6 +115,63 @@ async def test_reservas_sin_configuracion_retorna_503(session, monkeypatch):
                 headers={
                     "X-Service-Id": "purchases",
                     "X-Service-Token": "purchases-secret",
+                },
+            )
+            assert res.status_code == 503
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_reservas_con_json_vacio_usa_fallback_de_token(session, monkeypatch):
+    monkeypatch.setenv("RESERVATIONS_SERVICE_CREDENTIALS_JSON", "")
+    monkeypatch.setenv("EVENTS_RESERVATIONS_SERVICE_TOKEN", "fallback-secret")
+    evento_id, mod_id = await _create_evento(session)
+    app.dependency_overrides[get_session] = lambda: session
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as c:
+            ok_res = await c.post(
+                f"/eventos/{evento_id}/modalidades/{mod_id}/reservas",
+                headers={
+                    "X-Service-Id": "purchases",
+                    "X-Service-Token": "fallback-secret",
+                },
+            )
+            wrong_token = await c.post(
+                f"/eventos/{evento_id}/modalidades/{mod_id}/reservas",
+                headers={"X-Service-Id": "purchases", "X-Service-Token": "wrong"},
+            )
+            wrong_id = await c.post(
+                f"/eventos/{evento_id}/modalidades/{mod_id}/reservas",
+                headers={
+                    "X-Service-Id": "other",
+                    "X-Service-Token": "fallback-secret",
+                },
+            )
+            assert ok_res.status_code == 201
+            assert wrong_token.status_code == 401
+            assert wrong_id.status_code == 401
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_reservas_json_invalido_retorna_503_con_fallback(session, monkeypatch):
+    monkeypatch.setenv("RESERVATIONS_SERVICE_CREDENTIALS_JSON", "{invalid")
+    monkeypatch.setenv("EVENTS_RESERVATIONS_SERVICE_TOKEN", "fallback-secret")
+    evento_id, mod_id = await _create_evento(session)
+    app.dependency_overrides[get_session] = lambda: session
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as c:
+            res = await c.post(
+                f"/eventos/{evento_id}/modalidades/{mod_id}/reservas",
+                headers={
+                    "X-Service-Id": "purchases",
+                    "X-Service-Token": "fallback-secret",
                 },
             )
             assert res.status_code == 503
